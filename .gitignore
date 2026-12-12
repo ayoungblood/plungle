@@ -6,3 +6,7 @@ output.json
 # Added by cargo
 target/
 debug/
+
+# macOS
+.DS_Store
+
