@@ -1,91 +1,131 @@
 # REQUIREMENTS.md - plungle
 
-plungle shall be a cross-platform command-line tool that converts radio codeplugs between radio-specific CPS export/import packages and a standardized, shared, device-agnostic codeplug format, so that a codeplug maintained for one radio can be translated to another. It shall also validate codeplugs and support filtering and merging them.
+plungle shall convert radio codeplugs between radio-specific CPS export/import packages and a standardized, shared, device-agnostic codeplug format, so that a codeplug maintained for one radio can be translated to another. Its primary form shall be **plungle-web**, a statically hosted web page that does all processing in the browser; a command-line tool shall provide the same conversions. Both shall validate codeplugs and explain every problem and every change they make in terms the user can act on.
 
-This repository shall contain the source code, test fixtures (`fixtures/`), and documentation (`README.md`, `docs/`). Requirements use "shall" for mandatory behavior and "should" for desirable behavior. Values marked *(default)* shall be user-adjustable. Features under [Future](#11-future) are out of scope until promoted.
+This repository shall contain the source code, test fixtures (`fixtures/`), and documentation (`README.md`, `docs/`). Requirements use "shall" for mandatory behavior and "should" for desirable behavior. Values marked *(default)* shall be user-adjustable. The design is in [PLAN.md](PLAN.md); work outside these requirements is tracked in [BACKLOG.md](BACKLOG.md) and shall not be implemented until promoted here.
 
 ## 1. Scope
 
-* plungle shall work only with the files a vendor CPS (or CHIRP, OpenGD77 CPS, etc.) exports and imports. Reading or writing binary codeplugs and programming radios directly are out of scope (see qdmr for that).
-* plungle shall be usable entirely offline, without any radio or CPS installed.
+* plungle shall work only with the files a CPS (or CHIRP, OpenGD77 CPS, etc.) exports and imports. Reading or writing binary codeplugs and programming radios directly are out of scope.
+* All processing shall happen on the user's device. The web page shall not send codeplug data anywhere and shall work offline once loaded.
 
 ## 2. Definitions
 
-* **Codeplug**: the configuration of a radio: channels, zones, scan lists, DMR talkgroups (contacts), talkgroup lists (RX group lists), and radio settings such as DMR radio IDs.
-* **CPS**: customer programming software, the vendor tool that reads/writes a radio and exports/imports its codeplug as files (usually a directory of CSV files).
-* **Export package**: the file(s) a CPS exports or imports for one codeplug.
-* **Intermediary format**: plungle's standardized, device-agnostic codeplug representation (`structures::Codeplug`) and its serializations (JSON, ODS, text).
-* **Driver** (model): the code that reads and/or writes one CPS's export package, identified by a model name such as `anytone_x78`.
-* **Radio properties**: a driver's limits and capabilities (supported modes, maximum counts, maximum name lengths).
-* **Complaint**: a validation finding with a severity (error, warning, info) and the offending item.
-* **Bandplan**: a list of named frequency bands (with nominal repeater offsets and whether they are amateur bands) used for validation.
+* **Codeplug**: the configuration of a radio: channels, zones, scan lists, DMR talkgroups (contacts), talkgroup lists (RX group lists), radio IDs, and settings.
+* **CPS**: customer programming software, the tool that reads/writes a radio and exports/imports its codeplug as files (usually several CSV files).
+* **Package**: the set of files a CPS exports or imports for one codeplug, held in memory as named byte buffers.
+* **Shared format**: plungle's device-agnostic codeplug model and its JSON serialization.
+* **Driver**: the code that reads and/or writes one CPS's package, identified by an ID such as `anytone_x78`.
+* **Driver limits**: a driver's capabilities and limits (supported modes, maximum counts, name lengths, list sizes).
+* **Diagnostic**: a structured report of a problem or change: code, severity, message, location, help, and (for conversions) the before/after value.
+* **Severity**: *error* (an item or the operation could not be completed), *warning* (completed, but the result differs from the input or is probably wrong), *info* (no action needed).
+* **Bandplan**: a list of named frequency bands with nominal repeater offsets and whether they are amateur bands, used for validation.
+* **Core**: the Rust library that implements all conversion, validation, and format logic, shared by the web page and the CLI.
 
-## 3. Platform and Technology
+## 3. Platform and Architecture
 
-* R-PLAT-01: plungle shall run on macOS, Linux, and Windows from one codebase. macOS is the primary development platform.
-* R-PLAT-02: plungle shall be a single Rust binary with a `clap` command-line interface and shall be buildable with `cargo build --release` and installable with `cargo install --path .`.
-* R-PLAT-03: `plungle --version` shall report the crate version and, when built from a git checkout, the commit SHA and branch.
+* R-PLAT-01: All conversion, validation, and format logic shall be implemented once, in Rust, in a core library with no file system access, no printing, and no global state. Front-ends shall contain no conversion logic.
+* R-PLAT-02: The project shall be a Cargo workspace with separate crates for the core, the CLI, and the WebAssembly bindings, plus a TypeScript web front-end.
+* R-PLAT-03: The core shall compile for `wasm32-unknown-unknown` and for native macOS, Linux, and Windows. Core dependencies shall be wasm-compatible (pure Rust, no clock or OS access at run time unless supplied by the caller).
+* R-PLAT-04: The web page shall be a static site (HTML, JS, CSS, wasm) with no server-side code, hosted on GitHub Pages (served from the repository's project sub-path) and deployed by GitHub Actions. It shall support current versions of Chrome, Firefox, Safari, and Edge.
+* R-PLAT-05: The CLI shall be a single native binary named `plungle`.
+* R-PLAT-06: Versions shown by both front-ends shall include the release version and, for development builds, the git commit.
 
-## 4. Command-Line Interface
+## 4. Robustness and Error Handling
 
-* R-CLI-01: `plungle parse <model> <input> [output]` shall read a CPS export package with the given driver and write the intermediary format to `output` (stdout if omitted).
-* R-CLI-02: `plungle generate <model> <input> <output>` shall read an intermediary file and write a CPS import package for the given driver to `output` (a directory or file, as the CPS expects), creating it if needed.
-* R-CLI-03: `plungle merge <inputs...>` shall combine several intermediary codeplugs into one (R-MERGE-01).
-* R-CLI-04: Global options shall include `--format` (intermediary format), `--filter` (R-FILT-01), `--quiet`, `--verbose` (repeatable), and `--color` (auto/always/never).
-* R-CLI-05: All diagnostics shall go to stderr; stdout shall carry only codeplug data, so output can be piped.
-* R-CLI-06: An unknown model shall be reported with the list of models that support the requested operation. Errors shall exit with a non-zero status.
+* R-ROB-01: No input (any bytes, any file names, any JSON) shall cause a panic, hang, or unbounded memory use in the core. The core shall be checked by lints that forbid `unwrap`, `expect`, `panic`, and unchecked indexing outside tests, and its parsers should be fuzzed.
+* R-ROB-02: Problems shall be returned as diagnostics, never printed or silently ignored. Every operation shall return its result (possibly partial) together with all diagnostics.
+* R-ROB-03: Failure shall be as local as possible: an invalid field value is replaced by a default with a warning; an invalid record is skipped with an error; only a missing, unreadable, or unrecognized package aborts the operation, with an error that says what was expected and what was found.
+* R-ROB-04: If an internal error (a bug) occurs anyway, the front-end shall show that it is a plungle bug, not a user error, and offer a copyable bug report (version, driver, operation, error text) that excludes codeplug contents unless the user chooses to include them.
+* R-ROB-05: Developer logging shall be separate from user diagnostics: CLI verbosity flags and the browser console (development builds only).
 
-## 5. Intermediary Format
+## 5. Diagnostics and User Notification
 
-* R-FMT-01: The intermediary codeplug shall represent: channels (index, name, mode AM/FM/DMR, RX/TX frequency, RX only, TX timeout, power, TX permit, scan membership or scan list, FM bandwidth/squelch/RX and TX tones (CTCSS or DCS), DMR timeslot/color code/talkgroup or talkgroup list/radio ID), zones, scan lists, DMR talkgroups (ID, name, call type, alert), DMR talkgroup lists, DMR radio IDs, and the source driver.
-* R-FMT-02: Values that a radio leaves at its own default (power, squelch, timeout) shall be representable as "default", distinct from explicit values.
-* R-FMT-03: Frequencies shall be stored as exact fixed-point values; conversion shall never introduce floating-point round-off.
-* R-FMT-04: Items shall reference each other by name (zones and scan lists list channel names; channels name their talkgroup or talkgroup list).
-* R-FMT-05: JSON shall be the primary serialization and shall round-trip losslessly. ODS (spreadsheet) shall be supported for reading and writing so codeplugs can be edited by hand. A human-readable text rendering shall be available for output.
-* R-FMT-06: The serialization format shall be chosen by `--format`, or else by the file extension (`.json`, `.ods`, `.txt`), else a documented default.
+* R-DIAG-01: Each diagnostic shall have a stable code, a severity, a plain-language message, a location, and where possible a help text stating what the user can do. Codes shall be documented in `docs/diagnostics.md`.
+* R-DIAG-02: Locations shall identify the source file, line, and column name for CPS input, and the item kind, name, and field for the model, so the user can find the problem in their CPS or codeplug.
+* R-DIAG-03: Every value that conversion changes or drops (unsupported mode, remapped tone or power, truncated or renamed name, list or count overflow, dropped reference, unrepresentable character) shall produce a diagnostic with the before and after values. A conversion report shall summarize these by kind with counts.
+* R-DIAG-04: The web page shall present diagnostics grouped by severity and by item, filterable, with counts, and shall link each to its documentation. Errors shall be shown before any download, and downloading a result with errors shall require confirmation.
+* R-DIAG-05: Diagnostics and the conversion report shall be downloadable (text and CSV) from the web page, and printable as human-readable text or JSON from the CLI.
+* R-DIAG-06: Messages shall use radio terminology the user knows from their CPS (channel, zone, talkgroup, RX group list), name the driver's own column names when pointing at input, and avoid internal type names.
 
-## 6. Drivers
+## 6. Packages and Files
 
-* R-DRV-01: Each driver shall declare its radio properties and implement parsing, generation, or both. A driver that cannot parse (or generate) shall say so clearly.
-* R-DRV-02: Generated packages shall be accepted by the target CPS without manual editing of the files: exact file names, column names and order, quoting, line endings, and value spellings as the CPS exports them.
-* R-DRV-03: Fields of the target format that the intermediary format does not model shall be written with the CPS's default values.
-* R-DRV-04: Parsing then generating with the same driver should reproduce the original export for the fields plungle models.
-* R-DRV-05: Supported drivers: `ailunce_hd1` (Ailunce HD1), `alinco_djmd5t` (Alinco DJ-MD5T/TGP), `anytone_x78` (Anytone AT-D878UV and similar), `chirp_generic` (CHIRP CSV, FM radios), `opengd77_rt3s` (OpenGD77 CPS, Retevis RT3S), `tyt_mduv390` (TYT MD-UV390, generate only).
-* R-DRV-06: Each driver shall document in `docs/radios/<model>.md` the CPS version it targets, how to export/import with that CPS, its limitations, and the radio's properties with their source.
+* R-PKG-01: The core shall operate on in-memory packages (relative path → bytes). Drivers shall not access the file system. File name lookup shall be case-insensitive and independent of path separators.
+* R-PKG-02: Input packages shall be accepted as individual files, a folder, or a zip archive (web: file picker, folder picker, and drag and drop; CLI: file, directory, or `.zip`).
+* R-PKG-03: When an output consists of more than one file, the web page shall always download it as a single zip archive, which shall include a README with the target CPS's import instructions. A single-file output shall download directly. The CLI shall write a directory or a zip (by `.zip` extension).
+* R-PKG-04: Zip handling shall guard against path traversal, absolute paths, and excessive decompressed size.
 
-## 7. Conversion Fidelity and Safety
+## 7. Text Encoding
+
+* R-ENC-01: Every input text file's encoding shall be determined explicitly: BOM (UTF-8, UTF-16 LE/BE), else valid UTF-8, else the driver's declared legacy encoding, with a user override per package (web) or per file pattern (CLI).
+* R-ENC-02: The detected or chosen encoding of each file shall be shown to the user, and every replacement character produced while decoding shall be reported with its location.
+* R-ENC-03: Each driver shall declare, per output file, the encoding, BOM, line terminator, quoting, and header that its CPS expects, matching a real export from that CPS.
+* R-ENC-04: Characters that the target encoding cannot represent shall be transliterated where an obvious equivalent exists or replaced, and reported per item (R-DIAG-03).
+* R-ENC-05: plungle's JSON shall be UTF-8 without BOM.
+
+## 8. Codeplug Model and Shared Format
+
+* R-MODEL-01: The model shall represent: channels (name, mode, RX/TX frequency, RX only, TX timeout, power, TX permit, scan settings, FM bandwidth/squelch/RX and TX tones (CTCSS or DCS with polarity), DMR timeslot/color code/talkgroup or talkgroup list/radio ID), zones, scan lists, DMR talkgroups (ID, name, call type, alert), DMR talkgroup lists, DMR radio IDs, and general settings.
+* R-MODEL-02: Values shall use validated types: frequencies as exact integers (no floating-point round-off), CTCSS in 0.1 Hz, DCS as code and polarity, power as "default" or an explicit level, DMR IDs within 24 bits, color code 0-15, timeslot 1-2. Mode-specific data shall be impossible to mix (an FM channel cannot carry DMR fields).
+* R-MODEL-03: Values a radio leaves at its own default (power, squelch, timeout) shall be representable as "default", distinct from explicit values.
+* R-MODEL-04: Items shall reference each other by stable IDs, so references survive renaming, duplicate names, and name truncation. IDs shall be generated from names on import (readable, unique within their kind) and may be edited by hand. Item order shall be the order in which they are listed.
+* R-MODEL-05: Items should carry provenance (source driver, file, row) and driver-specific fields the model does not cover, so a same-driver round trip preserves them; other drivers ignore them.
+* R-FMT-01: JSON shall be the serialization of the shared format (spreadsheet/ODS support is deferred, BACKLOG.md): versioned schema, lossless round trip, readable for hand editing, documented in `docs/`. Older schema versions shall be migrated with an info diagnostic; newer ones rejected with an error.
+
+## 9. Drivers
+
+* R-DRV-01: Each driver shall declare its ID, display name, supported radios, targeted CPS version, capabilities (parse, generate), limits, expected files, and export/import instructions, all shown in both front-ends.
+* R-DRV-02: Generated packages shall be accepted by the target CPS without manual editing: exact file names, column names and order, quoting, line endings, encoding, and value spellings, as verified against real exports in `fixtures/`.
+* R-DRV-03: Fields of the target format that the model does not cover shall be written with the CPS's default values.
+* R-DRV-04: Parsing then generating with the same driver shall reproduce the original export byte-for-byte for the fixtures (modeled fields plus preserved driver-specific fields). Fixtures added before 2026-12-12 had their line endings normalized by git, so they are compared ignoring CR (CONTINUITY.md).
+* R-DRV-05: The core should detect the driver of an uploaded package and suggest it; the user shall be able to choose a different one.
+* R-DRV-06: The initial drivers shall be rewritten from scratch in the core, using the legacy implementation and fixtures as reference: `opengd77_rt3s` (OpenGD77 CPS, Retevis RT3S), `anytone_x78` (Anytone AT-D878UV and similar), and `chirp_generic` (CHIRP CSV). They shall be followed by a qdmr native YAML driver (covering the radios qdmr supports and RadioFoundry's editor format), RadioFoundry support, and `ailunce_hd1` (Ailunce HD1) ported from legacy. The legacy `alinco_djmd5t` and `tyt_mduv390` drivers are deferred (BACKLOG.md).
+* R-DRV-07: Each driver shall be documented in `docs/radios/<id>.md`: CPS version, export and import steps, file and column reference, encoding, limitations, and limits with their source.
+
+## 10. Conversion Fidelity and Safety
 
 * R-CONV-01: Conversion shall never silently alter a channel's RX/TX frequencies, tones, or TX permission.
-* R-CONV-02: When the target cannot represent a value (mode, tone, power level, name length, count, list size), plungle shall map it to the closest safe equivalent (e.g., lower power, RX only, truncated name) and report what changed, or exclude the item with an error, rather than emit an invalid package.
-* R-CONV-03: Power levels shall be mapped through watts where known, choosing the nearest target level not above the source level.
-* R-CONV-04: References broken by conversion or filtering (a zone listing a removed channel, a channel naming a missing talkgroup) shall be reported.
+* R-CONV-02: When the target cannot represent a value, plungle shall choose the safest equivalent (e.g., lower power, RX only, no TX) or omit the item, and report it (R-DIAG-03). It shall never emit a package the target CPS would reject because of a value plungle could have checked.
+* R-CONV-03: Power levels shall be mapped through their nominal output power where known, choosing the nearest target level that does not exceed the source level.
+* R-CONV-04: Names shall be fitted to the target's length limit and made unique where the target requires it, and each change reported.
+* R-CONV-05: When the target's count limits (channels, zones, list sizes) are exceeded, excess items shall be omitted in order with an error naming them.
+* R-CONV-06: References broken by conversion or filtering shall be reported.
 
-## 8. Validation
+## 11. Validation and Bandplan
 
-* R-VAL-01: Every parsed, read, or merged codeplug shall be validated, and complaints shall be printed with severity, item index, and name.
-* R-VAL-02: Generic validation shall check for an empty codeplug, empty names, frequencies outside known bands (TX more strictly than RX; RX-only channels exempt from TX checks), crossband channels, repeater offsets that do not match the band's nominal offsets, and transmitting outside amateur bands (including MURS and FRS/GMRS).
-* R-VAL-03: Model-specific validation shall check the target's radio properties (supported modes, maximum channels and zones, maximum name lengths).
-* R-VAL-04: A default bandplan shall be embedded in or shipped with the tool, and the user shall be able to override it with a `bandplan.json` file.
+* R-VAL-01: Every imported or merged codeplug shall be validated, and validation against a chosen target driver's limits shall run before generation.
+* R-VAL-02: Generic validation shall check for an empty codeplug, empty or duplicate names, frequencies outside known bands (TX more strictly than RX; RX-only channels exempt from TX checks), crossband channels, repeater offsets that do not match the band's nominal offsets, and transmitting outside amateur bands (including MURS and FRS/GMRS).
+* R-VAL-03: Driver-specific validation shall check the target's limits (supported modes, frequency ranges, counts, name lengths, list sizes).
+* R-BAND-01: A default US bandplan shall be compiled into the core; loading it cannot fail at run time. Its band edges and frequencies shall be validated against FCC 47 CFR §97.301 (amateur) and Part 95 (MURS, FRS/GMRS), with the source recorded per band.
+* R-BAND-02: The user shall be able to override the bandplan with a file (web: upload in settings, kept for the session and optionally remembered in the browser; CLI: `--bandplan`). An invalid bandplan shall be rejected with diagnostics, keeping the previous one active.
+* R-BAND-03: The active bandplan's name and source shall be shown with validation results, and the default bandplan shall be downloadable as a starting point for editing.
+* R-BAND-04: The bandplan file shall have a versioned, documented schema.
 
-## 9. Filtering and Merging
+## 12. Web UI
 
-* R-FILT-01: `--filter` shall select a subset of channels, zones, talkgroups, and talkgroup lists by index ranges and criteria (e.g., `c:3-7;mode=DMR`), applied before validation and output. The syntax shall be documented.
-* R-MERGE-01: Merging shall combine codeplugs in argument order, appending items with renumbered indexes; an item whose name already exists shall be skipped (first wins) and reported. The result shall be written to stdout or a given output path.
+* R-WEB-01: The page shall guide the user through load → review → convert, and show the selected driver's export (source) and import (target) instructions.
+* R-WEB-02: Review shall show item counts, read-only tables of the codeplug, file encodings, and diagnostics (R-DIAG-04).
+* R-WEB-03: Convert shall offer every driver that can generate, plus plungle JSON, and show the conversion report before download.
+* R-WEB-04: Processing shall run in a Web Worker; the page shall stay responsive and show progress for large codeplugs.
+* R-WEB-05: The page shall state clearly that files never leave the device and that the user must verify the result and their license privileges.
+* R-WEB-06: The page shall be usable with keyboard and screen readers, at phone width, and in light and dark themes.
 
-## 10. Testing and Documentation
+## 13. Command-Line Interface
 
-* R-TEST-01: Each driver shall have at least one fixture: a real CPS export (with the native CPS file it came from) and the CPS version recorded.
-* R-TEST-02: Automated tests shall cover parsing every fixture, same-driver round trips (R-DRV-04), and cross-driver round trips (A → B → A) for drivers with overlapping features, and shall be runnable from any working directory.
-* R-DOC-01: `README.md` shall cover installation, usage with a worked example, and the supported-driver table with status; `docs/` shall hold the intermediary format, filter syntax, and per-driver documentation.
+* R-CLI-01: Subcommands: `models` (list drivers and capabilities), `parse` (CPS package → shared format), `generate` (shared format → CPS package), `convert` (CPS package → CPS package), `validate`, and `merge`.
+* R-CLI-02: Global options shall include `--bandplan`, `--encoding`, `--format`, `--diagnostics human|json`, `--deny-warnings`, `--quiet`, `--verbose` (repeatable), and `--color`.
+* R-CLI-03: Diagnostics and logs shall go to stderr; stdout shall carry only codeplug data or machine-readable diagnostics.
+* R-CLI-04: Exit codes: 0 success, 1 completed with errors (or warnings with `--deny-warnings`), 2 usage error, 70 internal error.
 
-## 11. Future
+## 14. Filtering and Merging
 
-Promote to a numbered section before implementing.
+* R-FILT-01: The core shall provide a typed, serializable selection model (criteria such as item kind, position range, name pattern, mode, band, and zone membership, combined with AND/OR) that selects channels, zones, scan lists, talkgroups, and talkgroup lists by ID. It is designed to be driven by the web UI; there is no text filter syntax. Removing items through a selection shall report the references it breaks (R-CONV-06). Filtering and bulk-editing UI is tracked in BACKLOG.md.
+* R-MERGE-01: Merging shall combine codeplugs in order; an item whose name already exists shall be skipped (first wins) and reported. The result shall be written to stdout or a given path.
 
-* qdmr driver (YAML codeplugs; covers numerous Radioddity, TYT, Retevis, Anytone, and Baofeng radios).
-* CPEditor driver (Kydera CDR-300UV, Retevis RT73, Radioddity DB25-D/DB40-D/GD-8).
-* Motorola XPR7550/XPR7550e, then XPR6550; Yaesu FT-3D; Alinco DJ-500/DR-MD500.
-* Improved scan list support.
-* Batch editing operations.
-* TUI for editing codeplugs.
-* Precompiled release binaries.
+## 15. Testing and Documentation
+
+* R-TEST-01: Each driver shall have at least one fixture: a real CPS export, the native CPS file it came from, and the CPS version recorded. Fixtures shall not be edited.
+* R-TEST-02: Automated tests shall cover: parsing every fixture (model and diagnostics snapshots), same-driver round trips (R-DRV-04), cross-driver round trips, value codecs (property tests), encodings, malformed input (no panics), and the wasm bindings. Tests shall not depend on the working directory.
+* R-TEST-03: Until the legacy implementation is removed, driver output shall be compared against it, with intended differences listed in the tests.
+* R-TEST-04: CI shall run formatting, lints (warnings as errors), tests, the wasm build, and the web build on every push.
+* R-DOC-01: `README.md` shall cover what plungle does, the web page link, CLI installation and usage, and the driver table with status. `docs/` shall cover the shared format, the bandplan format, filter syntax, diagnostic codes, and each driver. `DEVELOPMENT.md` shall cover layout, prerequisites, and commands.

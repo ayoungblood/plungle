@@ -1,0 +1,193 @@
+{
+  "plungle_bandplan": 1,
+  "name": "United States",
+  "description": "Amateur allocations (ITU Region 2, all license classes combined), MURS, FRS/GMRS, and common receive-only services. Frequencies are in MHz, written as text so they are exact.",
+  "source": "47 CFR 97.301 (amateur), 47 CFR 95.2763 (MURS), 47 CFR 95.563 and 95.1763 (FRS/GMRS); repeater offsets are common US practice (ARRL band plans). Reviewed 2026-12-12.",
+  "bands": [
+    {
+      "name": "Amateur 2200m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "0.1357", "high_mhz": "0.1378" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 630m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "0.472", "high_mhz": "0.479" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 160m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "1.800", "high_mhz": "2.000" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 80m/75m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "3.500", "high_mhz": "4.000" }],
+      "source": "47 CFR 97.301(b): 80 m 3.500-3.600 plus 75 m 3.600-4.000"
+    },
+    {
+      "name": "Amateur 60m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "5.3515", "high_mhz": "5.3665" }],
+      "source": "47 CFR 97.301(b); power and mode limits apply, see 97.303"
+    },
+    {
+      "name": "Amateur 40m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "7.000", "high_mhz": "7.300" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 30m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "10.100", "high_mhz": "10.150" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 20m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "14.000", "high_mhz": "14.350" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 17m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "18.068", "high_mhz": "18.168" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 15m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "21.000", "high_mhz": "21.450" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 12m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "24.890", "high_mhz": "24.990" }],
+      "source": "47 CFR 97.301(b)"
+    },
+    {
+      "name": "Amateur 10m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "28.000", "high_mhz": "29.700" }],
+      "repeater_offsets_mhz": ["0.100"],
+      "source": "47 CFR 97.301(b); offset: common US practice (ARRL band plan)"
+    },
+    {
+      "name": "Amateur 6m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "50.000", "high_mhz": "54.000" }],
+      "repeater_offsets_mhz": ["0.500", "1.000"],
+      "source": "47 CFR 97.301(a); offsets: common US practice (ARRL band plan)"
+    },
+    {
+      "name": "FM broadcast",
+      "service": "other",
+      "ranges": [{ "low_mhz": "88.000", "high_mhz": "107.900" }],
+      "source": "47 CFR 73.201 (receive only; from memory)"
+    },
+    {
+      "name": "Aviation",
+      "service": "other",
+      "ranges": [
+        { "low_mhz": "108.000", "high_mhz": "117.975" },
+        { "low_mhz": "118.000", "high_mhz": "136.975" }
+      ],
+      "source": "Navigation 108-117.975 and voice 118-136.975 MHz (ITU/FAA; receive only; from memory)"
+    },
+    {
+      "name": "Amateur 2m",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "144.000", "high_mhz": "148.000" }],
+      "repeater_offsets_mhz": ["0.600"],
+      "source": "47 CFR 97.301(a); offset: common US practice (ARRL band plan)"
+    },
+    {
+      "name": "MURS",
+      "service": "murs",
+      "ranges": [
+        { "low_mhz": "151.820", "high_mhz": "151.820" },
+        { "low_mhz": "151.880", "high_mhz": "151.880" },
+        { "low_mhz": "151.940", "high_mhz": "151.940" },
+        { "low_mhz": "154.570", "high_mhz": "154.570" },
+        { "low_mhz": "154.600", "high_mhz": "154.600" }
+      ],
+      "source": "47 CFR 95.2763: five channels, so each is a one-frequency range"
+    },
+    {
+      "name": "Marine VHF",
+      "service": "other",
+      "ranges": [
+        { "low_mhz": "156.025", "high_mhz": "157.425" },
+        { "low_mhz": "160.625", "high_mhz": "162.025" }
+      ],
+      "source": "Ship and coast channels, 47 CFR Part 80 / ITU Appendix 18 (receive only; approximate edges from memory)"
+    },
+    {
+      "name": "NOAA Weather",
+      "service": "other",
+      "ranges": [{ "low_mhz": "162.400", "high_mhz": "162.550" }],
+      "source": "NOAA Weather Radio, seven channels 162.400-162.550 in 25 kHz steps (receive only; from memory)"
+    },
+    {
+      "name": "Amateur 1.25m",
+      "service": "amateur",
+      "ranges": [
+        { "low_mhz": "219.000", "high_mhz": "220.000" },
+        { "low_mhz": "222.000", "high_mhz": "225.000" }
+      ],
+      "repeater_offsets_mhz": ["1.600"],
+      "source": "47 CFR 97.301(a); 219-220 MHz is limited to fixed digital message forwarding (97.303); 220-222 MHz is not amateur; offset: common US practice"
+    },
+    {
+      "name": "Amateur 70cm",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "420.000", "high_mhz": "450.000" }],
+      "repeater_offsets_mhz": ["5.000"],
+      "source": "47 CFR 97.301(a); some areas restrict 420-450 MHz (97.303); offset: common US practice"
+    },
+    {
+      "name": "FRS/GMRS",
+      "service": "gmrs",
+      "ranges": [
+        { "low_mhz": "462.5500", "high_mhz": "462.7250" },
+        { "low_mhz": "467.5500", "high_mhz": "467.7250" }
+      ],
+      "repeater_offsets_mhz": ["5.000"],
+      "source": "47 CFR 95.563 (FRS) and 95.1763 (GMRS): 12.5 kHz channels 462.5500-462.7250 and 467.5500-467.7250; GMRS repeaters listen 5 MHz above their output"
+    },
+    {
+      "name": "Amateur 33cm",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "902.000", "high_mhz": "928.000" }],
+      "repeater_offsets_mhz": ["12.000", "25.000"],
+      "source": "47 CFR 97.301(a); offsets: common US practice (ARRL band plan)"
+    },
+    {
+      "name": "Amateur 23cm",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "1240.000", "high_mhz": "1300.000" }],
+      "repeater_offsets_mhz": ["12.000", "20.000"],
+      "source": "47 CFR 97.301(a); offsets: common US practice (ARRL band plan)"
+    },
+    {
+      "name": "Amateur 13cm",
+      "service": "amateur",
+      "ranges": [
+        { "low_mhz": "2300.000", "high_mhz": "2310.000" },
+        { "low_mhz": "2390.000", "high_mhz": "2450.000" }
+      ],
+      "source": "47 CFR 97.301(a)"
+    },
+    {
+      "name": "Amateur 5cm",
+      "service": "amateur",
+      "ranges": [{ "low_mhz": "5650.000", "high_mhz": "5925.000" }],
+      "source": "47 CFR 97.301(a), ITU Region 2 (US)"
+    }
+  ]
+}

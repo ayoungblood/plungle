@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plungle spike</title>
+  <style>
+    body { font: 14px/1.4 system-ui, sans-serif; max-width: 60rem; margin: 1rem auto; padding: 0 1rem; }
+    #drop { border: 2px dashed #888; border-radius: 8px; padding: 2rem; text-align: center; margin: 1rem 0; }
+    #drop.over { background: #def; border-color: #06c; }
+    table { border-collapse: collapse; width: 100%; margin: .5rem 0; }
+    td, th { border: 1px solid #ccc; padding: 2px 6px; text-align: left; }
+    .error { color: #b00; } .warning { color: #a60; } .info { color: #555; }
+    button, label.btn { margin-right: .5rem; }
+    pre { background: #f4f4f4; padding: .5rem; overflow: auto; max-height: 16rem; }
+  </style>
+</head>
+<body>
+  <h1>plungle spike</h1>
+  <p>Everything runs locally in a Web Worker (Rust compiled to WebAssembly). Nothing is uploaded.</p>
+  <div>
+    <label class="btn">Files: <input id="pick-files" type="file" multiple /></label>
+    <label class="btn">Folder: <input id="pick-folder" type="file" webkitdirectory /></label>
+    <label class="btn">Zip: <input id="pick-zip" type="file" accept=".zip,application/zip" /></label>
+  </div>
+  <div id="drop">Drop files, folders, or a .zip here</div>
+  <p id="status" role="status"></p>
+  <div id="result" hidden>
+    <h2>Files</h2>
+    <table id="files"><thead><tr><th>Name</th><th>Bytes</th><th>Encoding</th><th>U+FFFD lines</th></tr></thead><tbody></tbody></table>
+    <h2>Diagnostics</h2>
+    <table id="diags"><thead><tr><th>Severity</th><th>File</th><th>Line</th><th>Message</th></tr></thead><tbody></tbody></table>
+    <h2>Download</h2>
+    <p>
+      <button id="dl-json" type="button">JSON</button>
+      <button id="dl-ods" type="button">ODS</button>
+      <button id="dl-zip" type="button">Zip (windows-1252, CRLF)</button>
+    </p>
+    <p id="counts"></p>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

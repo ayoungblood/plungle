@@ -1,0 +1,25 @@
+[package]
+name = "plungle-wasm"
+description = "plungle WebAssembly bindings for the web front-end"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+plungle-core.workspace = true
+wasm-bindgen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# Only the wasm build installs the panic hook (see lib.rs).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+console_error_panic_hook.workspace = true
+
+[lints]
+workspace = true

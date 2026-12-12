@@ -4,3 +4,6 @@
 *.rs       text diff=rust
 *.toml     text diff=toml
 Cargo.lock text
+
+# Fixtures are real CPS exports: keep their bytes (line endings, BOMs) exactly as exported.
+fixtures/** -text

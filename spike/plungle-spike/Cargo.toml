@@ -1,0 +1,38 @@
+[package]
+name = "plungle-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Independent of the root crate.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["ods"]
+# Experiment only: turns on zip/time without ODS, to test the clock panic in isolation.
+zip-time = ["zip/time"]
+ods = ["dep:spreadsheet-ods", "dep:time"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+csv = "1"
+encoding_rs = "0.8"
+# Same major as the one spreadsheet-ods 0.25.1 pulls in, so there is a single zip in the tree.
+zip = { version = "4.6", default-features = false, features = ["deflate"] }
+spreadsheet-ods = { version = "=0.25.1", optional = true }
+console_error_panic_hook = "0.1"
+# CLOCK FIX: spreadsheet-ods turns on zip's `time` feature, so zip calls OffsetDateTime::now_utc()
+# for every entry it writes (FileOptions::default()). `wasm-bindgen` makes `time` read the clock
+# from JS Date instead of std::time::SystemTime (which panics on wasm32-unknown-unknown).
+time = { version = "0.3", features = ["wasm-bindgen"], optional = true }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -1,0 +1,23 @@
+[package]
+name = "plungle-cli"
+description = "plungle command-line interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "plungle"
+path = "src/main.rs"
+
+[dependencies]
+plungle-core.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

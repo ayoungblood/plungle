@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Convert radio codeplugs between CPS formats entirely in your browser. Your files never leave your device." />
+    <title>plungle - radio codeplug converter</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23245b8f'/%3E%3Cpath d='M9 22V10h7a4 4 0 010 8h-4' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <h1>plungle <span id="version" class="version"></span></h1>
+      <p class="tagline">Convert radio codeplugs between programming software formats.</p>
+      <div class="notices">
+        <p class="notice notice-safety" role="note">
+          <strong>Verify the codeplug in your CPS</strong> and only transmit where your license allows.
+        </p>
+        <p class="notice notice-privacy" role="note">
+          <strong>Files never leave your device.</strong> Everything runs in your browser; nothing is uploaded.
+        </p>
+      </div>
+    </header>
+
+    <div class="status-row">
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <!-- Shown when an operation takes more than a few seconds; the label counts elapsed time. -->
+      <button type="button" id="cancel" class="secondary" hidden>Cancel</button>
+    </div>
+    <div id="crash" class="crash" role="alert" hidden></div>
+
+    <main id="main">
+      <!-- Disabled as a whole while an operation runs (each control keeps its own state). -->
+      <fieldset id="controls" class="controls">
+      <!-- Step 1 -->
+      <section aria-labelledby="load-heading" class="step">
+        <h2 id="load-heading"><span class="step-number" aria-hidden="true">1</span> Load</h2>
+        <div id="drop" class="drop" tabindex="-1">
+          <p class="drop-text">Drop a folder, files, or a zip exported from your CPS here, or choose:</p>
+          <div class="button-row">
+            <button type="button" id="pick-files-button">Choose files</button>
+            <button type="button" id="pick-folder-button">Choose folder</button>
+            <button type="button" id="pick-zip-button">Choose zip</button>
+          </div>
+          <p class="muted">A plungle <code>.json</code> file works too.</p>
+          <input type="file" id="pick-files" multiple hidden />
+          <input type="file" id="pick-folder" webkitdirectory hidden />
+          <input type="file" id="pick-zip" accept=".zip,application/zip" hidden />
+        </div>
+
+        <div id="loaded" hidden>
+          <h3>Loaded files</h3>
+          <ul id="file-list" class="file-list"></ul>
+          <p><button type="button" id="clear" class="secondary">Clear</button></p>
+        </div>
+
+        <div id="source-options" hidden>
+          <div class="field-row">
+            <div class="field">
+              <label for="format">Format of these files</label>
+              <select id="format"></select>
+              <p id="format-hint" class="muted"></p>
+            </div>
+            <div class="field">
+              <label for="encoding">Text encoding</label>
+              <select id="encoding"></select>
+              <p class="muted">Automatic works for most exports. Change it if names show wrong characters.</p>
+            </div>
+          </div>
+          <div id="source-instructions" class="instructions" hidden></div>
+        </div>
+      </section>
+
+      <!-- Step 2 -->
+      <section id="review-section" aria-labelledby="review-heading" class="step" hidden>
+        <h2 id="review-heading"><span class="step-number" aria-hidden="true">2</span> Review</h2>
+        <p id="review-summary" class="summary"></p>
+        <ul id="counts" class="counts"></ul>
+        <h3>Files and text encodings</h3>
+        <div id="review-files"></div>
+        <div id="review-tables"></div>
+        <h3>Problems found while reading</h3>
+        <div id="review-diagnostics"></div>
+      </section>
+
+      <!-- Step 3 -->
+      <section id="convert-section" aria-labelledby="convert-heading" class="step" hidden>
+        <h2 id="convert-heading"><span class="step-number" aria-hidden="true">3</span> Convert</h2>
+        <div class="field">
+          <label for="target">Convert to</label>
+          <select id="target"></select>
+        </div>
+        <div id="target-instructions" class="instructions"></div>
+        <p><button type="button" id="convert" class="primary">Convert</button></p>
+
+        <div id="result" hidden>
+          <h3>Conversion report</h3>
+          <div id="result-diagnostics"></div>
+          <div id="download-area" class="download-area">
+            <p id="result-summary"></p>
+            <div id="confirm-row" class="confirm" hidden>
+              <input type="checkbox" id="confirm" />
+              <label for="confirm">I understand this result has errors, and I want to download it anyway.</label>
+            </div>
+            <p><button type="button" id="download" class="primary">Download</button></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <details id="settings" class="settings">
+        <summary>Settings</summary>
+        <h3>Bandplan</h3>
+        <p>
+          The bandplan decides which frequencies are checked as in-band. Active:
+          <strong id="bandplan-name">built-in</strong>
+        </p>
+        <p id="bandplan-description" class="muted"></p>
+        <div class="button-row">
+          <button type="button" id="bandplan-upload-button">Upload bandplan (JSON)</button>
+          <button type="button" id="bandplan-reset" class="secondary">Reset to default</button>
+          <button type="button" id="bandplan-download" class="secondary">Download default bandplan</button>
+        </div>
+        <input type="file" id="bandplan-upload" accept=".json,application/json" hidden />
+        <div id="bandplan-result"></div>
+      </details>
+      </fieldset>
+    </main>
+
+    <footer class="site-footer">
+      <p>
+        plungle is open source:
+        <a href="https://github.com/ayoungblood/plungle" rel="noopener noreferrer">github.com/ayoungblood/plungle</a>.
+        Diagnostic codes are explained in the
+        <a href="https://github.com/ayoungblood/plungle/blob/main/docs/diagnostics.md" rel="noopener noreferrer">documentation</a>.
+      </p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

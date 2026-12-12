@@ -7,6 +7,10 @@ output.json
 target/
 debug/
 
+# web front-end
+node_modules/
+web/dist/
+web/src/pkg/
+
 # macOS
 .DS_Store
-
