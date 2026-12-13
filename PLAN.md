@@ -14,7 +14,7 @@ The riskiest unknowns (does every dependency run under `wasm32-unknown-unknown`,
 
 ```
             web/ (TypeScript + Vite, static)                plungle-cli (native binary `plungle`)
-   upload (files / folder / zip) · review · download       args · directories/zips on disk · exit codes
+   load (files / folder / zip) · edit · export             args · directories/zips on disk · exit codes
                      │  Web Worker                                     │
               plungle-wasm (wasm-bindgen)                              │
            thin JS API, JSON-serializable results                      │
@@ -22,8 +22,8 @@ The riskiest unknowns (does every dependency run under `wasm32-unknown-unknown`,
                                 plungle-core (no I/O, no printing, no panics)
    ┌──────────┬───────────┬──────────────┬─────────────┬──────────────┬──────────────┬───────────┐
  model    diagnostics   package       text         bandplan      drivers       formats     validate,
- (types,  (Diagnostic,  (FileSet,     (encoding    (built-in +   (trait +      (JSON)       filter,
- schema)   codes)        zip)          detect/      override)     registry)                 merge
+ (types,  (Diagnostic,  (FileSet,     (encoding    (built-in +   (trait +      (JSON)       edit,
+ schema)   codes)        zip)          detect/      override)     registry)                 filter, merge
                                        decode/encode)
 ```
 
@@ -31,7 +31,7 @@ The riskiest unknowns (does every dependency run under `wasm32-unknown-unknown`,
 
 | Path | Contents |
 |---|---|
-| `crates/plungle-core` | Library: codeplug model, diagnostics, file packages, text encoding, bandplan, drivers, JSON format, validation, selection (filter), merge. No filesystem, no stdout/stderr, no global state. |
+| `crates/plungle-core` | Library: codeplug model, diagnostics, file packages, text encoding, bandplan, drivers, JSON format, validation, editing (commands, undo history, field schema), selection (filter), merge. No filesystem, no stdout/stderr, no global state. |
 | `crates/plungle-cli` | Binary `plungle`: `clap` CLI, reads/writes directories and zips, renders diagnostics to the terminal. |
 | `crates/plungle-wasm` | `wasm-bindgen` bindings exposing a small API to JavaScript; panic hook; no logic of its own. |
 | `web/` | TypeScript + Vite front-end (vanilla TS, consistent with gimcrash), runs the wasm module in a Web Worker. |
@@ -63,6 +63,24 @@ pub fn validate(codeplug: &Codeplug, target: Option<DriverId>, bandplan: &Bandpl
 ```
 
 `Output` is one file or a `FileSet`; front-ends turn a multi-file `FileSet` into a zip (R-PKG-03). The wasm API mirrors these few functions, passing bytes in and out and returning results and diagnostics as JSON-serializable structs, so the TypeScript side has typed results (types generated from Rust or maintained alongside).
+
+Editing (Phase 6, see Codeplug Editor) adds a session that owns the working copy:
+
+```rust
+pub struct Session { /* working codeplug, bandplan, undo/redo history, check target, last view */ }
+
+impl Session {
+    pub fn new(codeplug: Codeplug, bandplan: Bandplan) -> Session;
+    pub fn apply(&mut self, edit: &Edit) -> Outcome<Applied>;   // atomic; Applied: ids created
+    pub fn undo(&mut self) -> bool;
+    pub fn redo(&mut self) -> bool;
+    pub fn validate(&self) -> Diagnostics;                     // generic + bandplan + check target limits
+    pub fn view_delta(&mut self) -> ViewDelta;                 // rows changed since the last call
+    pub fn codeplug(&self) -> &Codeplug;                       // for export, save, autosave
+}
+
+pub fn fields(kind: ItemKind) -> &'static [FieldInfo];      // column schema: key, label, type, options, modes
+```
 
 ## Codeplug Model
 
@@ -119,21 +137,79 @@ Each driver is a module in `plungle-core/src/drivers/` written fresh against its
 
 Shared code: the Anytone and Alinco CPSs are near-identical, so they share an `anytone_family` module parameterized by dialect. CSV dialect/encoding handling, value vocabularies (tones, power names), and name fitting are shared helpers.
 
-Port order: `opengd77_rt3s` (clean format, full feature set, first vertical slice), `anytone_x78`, `chirp_generic` (Phases 4-5); then qdmr, RadioFoundry, and `ailunce_hd1` (Phase 7). `alinco_djmd5t` and `tyt_mduv390` are deprioritized to BACKLOG.md; their legacy code and fixtures stay as reference until they are ported or dropped. The `anytone_family` module is still designed with dialects in mind so Alinco can follow cheaply.
+Port order: `opengd77_rt3s` (clean format, full feature set, first vertical slice), `anytone_x78`, `chirp_generic` (Phases 4-5); then qdmr, RadioFoundry, and `ailunce_hd1` (Phase 8). `alinco_djmd5t` and `tyt_mduv390` are deprioritized to BACKLOG.md; their legacy code and fixtures stay as reference until they are ported or dropped. The `anytone_family` module is still designed with dialects in mind so Alinco can follow cheaply.
 
 ## Web UI
 
-One page, three steps, plus settings. Everything runs locally; nothing is uploaded.
+One page: a codeplug area at the top with *Load* and *Export* tabs, the codeplug editor below it, plus settings. Everything runs locally; nothing is uploaded. (Phases 4-5 built a three-step load → review → convert page; Phase 6 replaces it with this layout.)
 
-1. **Load**: drop or pick files, a folder, or a zip; or a plungle JSON file. plungle suggests the source driver (auto-detect), the user confirms or changes it and can override encodings. The page shows the selected driver's export instructions.
-2. **Review**: counts (channels, zones, ...), read-only tables of the imported codeplug, and the diagnostics panel: grouped by severity and by item, filterable, each entry with location, help, and a link to its code's documentation. Validation against the bandplan appears here.
-3. **Convert**: choose the target (a CPS driver or plungle JSON). The conversion report lists every change and problem before download. Single file → direct download; multiple files → one zip (`<codeplug>-<driver>.zip`) containing the driver's import instructions as a README.
+1. **Load tab** (top area): drop or pick files, a folder, or a zip; or a plungle JSON file; or start a new, empty codeplug. plungle suggests the source driver (auto-detect), the user confirms or changes it and can override encodings. It shows the selected driver's export instructions, the loaded files with their encodings, and the import diagnostics (collapsible once loaded). Loading replaces the working copy, after confirmation if it has unsaved changes. The area is built around a list of loaded sources (one in Phase 6) so that loading several codeplugs and merging them can be added later (BACKLOG.md).
+2. **Export tab** (top area): *Save* the working copy as plungle JSON, or *Export* it: choose a target driver, see its import instructions and the conversion report, confirm if it has errors, download (the former Convert step).
+3. **Editor toolbar** (between the top area and the editor, always visible once a codeplug is loaded): Undo, Redo, the "check against" target for live validation, and the autosave status.
+4. **Editor**: tabs for the codeplug (Codeplug Editor below).
 
-* Settings: bandplan override (upload, reset, download default), default encodings, and the theme.
+* Settings: bandplan override (upload, reset, download default), default encodings, saved working copy (discard), and the theme.
 * Conversion runs in a Web Worker so large codeplugs don't freeze the page; the wasm module is loaded lazily and cached by the browser.
 * Diagnostics and the conversion report can be downloaded as text/CSV for bug reports.
 * A persistent notice states that the user must verify the codeplug and their license privileges.
 * Static build (`npm run build` → `web/dist/`), hosted on GitHub Pages via GitHub Actions; works from a sub-path.
+
+## Codeplug Editor
+
+A spreadsheet-like editor for the working copy, built for fast editing of large codeplugs (up to the 4000 channels Anytone allows).
+
+### Tabs
+
+| Tab | Contents |
+|---|---|
+| Channels | One row per channel: position, name, mode, RX MHz, TX MHz, offset (derived: TX − RX, editing it sets TX), power, bandwidth, RX/TX tone, squelch, timeslot, color code, talkgroup, talkgroup list, radio ID, RX only, TX permit, timeout, scan list, scan skip, zones (derived, read-only). Fields that don't apply to a row's mode are blank and not editable. |
+| Zones, Scan lists | Group grid (name, member count) beside a member editor: ordered members (reorder, remove) and a filterable picker of channels to add. Member counts are shown against the check target's list size. |
+| Talkgroups | Name, number, call type, alert, used by (derived: channels and lists referring to it). |
+| Talkgroup lists | As zones, with talkgroups as members (labelled "RX group lists" where that is the CPS term). |
+| Config | Radio IDs (grid: name, DMR ID) and codeplug information: source driver, files and encodings, and preserved driver-specific data (read-only). A general-settings model is in BACKLOG.md. |
+| Problems | Live validation results for the working copy (the diagnostics panel); each entry jumps to its item and field. |
+
+Each tab label shows its item count and a problem badge.
+
+### Editing logic lives in the core
+
+The working copy is owned by a `Session` in the wasm worker, not by the page. The page sends typed, serializable edit commands and renders rows the core formats; it never mutates the codeplug. Value parsing (frequencies, tones, DMR numbers), ID allocation, reference upkeep, sorting by typed values, and validation are therefore written once in Rust and tested without a browser (R-PLAT-01).
+
+* `plungle-core/src/edit.rs` (with `session.rs`, `fields.rs`, `view.rs` as it grows): the `Edit` enum, serde-tagged:
+  * `Add { kind, at, values }`: a new item from the given field values (a channel needs name, mode, and RX frequency; TX defaults to RX, power and timeout to *default*, FM to 12.5 kHz, DMR to TS1/CC1).
+  * `Duplicate { kind, ids, with_membership }`: copies inserted after each original with new IDs and a unique name ("Name 2"), extras kept, provenance dropped; with `with_membership`, each copy joins the original's zones/scan lists/talkgroup lists right after it.
+  * `Delete { kind, ids }`: removes the items and every reference to them (zone/scan list/talkgroup list members, channel talkgroup, talkgroup list, scan list, radio ID), each reported.
+  * `Set { kind, ids, field, value }`: one field of one or many items; `value` is the text the user typed, parsed with the same validated types the drivers use. Atomic: a value that doesn't parse changes nothing and returns an error for the editor to show. Items the field doesn't apply to (color code on FM channels) are skipped and reported.
+  * `SetMode { ids, mode }`: converts with defaults; dropped tones, talkgroups, or color codes are reported with their old values. Channel extras are cleared and reported, because driver-specific columns often depend on the mode (e.g., Anytone digital-only columns).
+  * `Move { kind, ids, to }` (the selected items as a block, keeping their relative order), `Reorder { kind, order }` (apply a sorted view as the codeplug order).
+  * `SetMembers { kind, id, members }` and `AddMembers { kind, id, members }` for zones, scan lists, and talkgroup lists.
+  * `Batch { edits }`: several edits applied atomically as one undo step (bulk edit form); `Add` may carry `members` for a new zone or list.
+  * Every command validates its ids, fields, and indexes and returns diagnostics instead of panicking. IDs are not editable in the editor (hand-edited JSON still can).
+* **Undo/redo**: the session keeps a bounded history (100 steps; each command, including a bulk edit, is one step). A step stores only the changed items, or the whole list of a kind whose items were added, removed, or moved, so large codeplugs fit in a browser tab.
+* **Field schema** (`fields(kind)`): key, label in CPS terms, value type (text, frequency, offset, tone, enum with options, bool, number with range, reference to a kind), the modes it applies to, and help text. The grid builds its columns and cell editors from it, so a new model field appears in the editor without TypeScript changes.
+* **View rows**: display and editing strings per field, produced by the core's formatters. `view_delta` recomputes all rows and compares them with those sent last time, so derived cells (a channel's zones) are always right after any edit, undo, or redo; only changed rows and, when it changed, the new order cross to the page.
+* **Sorting the view**: the core returns the IDs ordered by typed values (frequency numerically, tones by value), so the page never compares radio values itself.
+* **Live validation**: after each command, the session re-runs generic + bandplan validation and, if a check target is chosen, that driver's limits (`validate::validate_target`). Diagnostics carry item and field, so the grid marks cells and rows. Measure on a 4000-channel codeplug; validate incrementally only if it is too slow.
+* **Safety** (R-CONV-01/02 applied to editing): an edit changes only the fields the user targeted. Every side effect (references removed, values dropped by a mode change, extras cleared, items skipped by a bulk edit) is a diagnostic with before/after values, shown as a notice with Undo. New diagnostic prefix `E` (editing), documented in `docs/diagnostics.md`.
+
+### Grid (web/src/grid/)
+
+A small, hand-built grid component in vanilla TypeScript; no grid library.
+
+* Virtualized rows (fixed row height, visible window plus overscan), sticky header and sticky name column, horizontal scroll.
+* `role="grid"` with `aria-rowcount`/`aria-rowindex` and roving focus; arrow keys move between cells, Home/End, Page Up/Down.
+* **Quick edit**: typing, Enter, F2, or double-click edits the focused cell with an editor chosen by field type (text, select, tone combobox accepting e.g. `100.0` or `D023N`, checkbox). Enter commits and moves down, Tab moves right, Escape cancels. A rejected value keeps the editor open with the core's message. Ctrl/Cmd+Enter commits the value to every selected row (bulk quick edit).
+* **Selection**: checkbox column, click, Shift-click range, Ctrl/Cmd-click toggle, select all visible. The selection survives filtering; the toolbar shows "N selected (M hidden by filter)".
+* **Quick filter**: text search over displayed cells and, for channels, mode chips (FM/AM/DMR). It filters the view only. Selecting by criteria (band, zone membership, name pattern) comes with the selection model (Phase 7).
+* **Toolbar per tab**: Add, Duplicate, Delete, Edit selected (bulk form), Move (top, bottom, to position), and, on Channels, "Add to zone…"/"Add to scan list…"; on Talkgroups, "Add to talkgroup list…".
+* **Bulk edit form**: every field with the common value or "(mixed)"; only fields the user changes are applied, as one undo step.
+* **Sort and organize**: clicking a column header sorts the view (ascending, descending, off) without changing the codeplug; a banner offers "Make this the channel order" (`Reorder`) and "Clear sort". Drag the selected rows, or Alt+↑/↓, to move them; disabled while the view is sorted or filtered.
+* **Item form**: a side panel (full screen at phone width) with all fields of one item, mode-aware, plus provenance, zones containing it, its problems, and its driver-specific data (read-only). It is the primary editing path at phone width and for screen-reader users (R-WEB-06).
+* Shortcuts: Ctrl/Cmd+Z / Shift+Z undo/redo, Ctrl/Cmd+D duplicate, Delete removes the selection (no confirmation; the notice offers Undo).
+
+### Autosave
+
+After each change (debounced), the page stores the working copy as plungle JSON in IndexedDB, with the source name and a timestamp (supplied by the page; the core never reads the clock). On the next visit the Load tab offers to restore it or discard it; Settings can discard it too. Nothing leaves the device; the privacy notice says the working copy is kept in this browser until discarded. If storage is unavailable (private windows, quota), the page warns before it is closed with unsaved changes. "Unsaved" means changed since the last Save or Export download.
 
 ## CLI
 
@@ -144,7 +220,7 @@ One page, three steps, plus settings. Everything runs locally; nothing is upload
 
 ## Filtering and Selection
 
-The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. Filtering will be driven by the web UI, so the core gets a **typed selection model** instead of a string syntax: a serializable list of criteria (item kind, position range, name pattern, mode, band, zone membership, ...) combined with AND/OR, evaluated against a codeplug to produce a set of item IDs. The same model later drives bulk edits (BACKLOG.md). Removing items through a selection reports the references it breaks. The CLI may accept a selection as a JSON file if it turns out to be useful; no text syntax is planned.
+The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. Filtering will be driven by the web UI, so the core gets a **typed selection model** instead of a string syntax: a serializable list of criteria (item kind, position range, name pattern, mode, band, zone membership, ...) combined with AND/OR, evaluated against a codeplug to produce a set of item IDs. The same model later drives "select matching" in the editor. Removing items through a selection reports the references it breaks. The editor (Phase 6) starts with explicit selection (rows the user picks). The CLI may accept a selection as a JSON file if it turns out to be useful; no text syntax is planned.
 
 ## Phases
 
@@ -154,9 +230,18 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. Filtering will be d
 3. **Core foundations** (done 2026-12-12; ODS dropped; property tests not yet written): model + JSON schema, diagnostics, `FileSet` + zip, encoding, bandplan (built-in + override), validation (generic + driver limits), docs for the format and diagnostic codes. Property tests for value codecs.
 4. **First vertical slice** (done 2026-12-12 except the preview deployment, which needs a push to `main`; browser behavior verified only in headless Chrome): `opengd77_rt3s` driver; CLI `models`/`parse`/`generate`/`convert`/`validate`; web UI load → review → convert with diagnostics; deployed to a preview URL.
 5. **Anytone and CHIRP drivers** (done 2026-12-12; both fixtures round-trip, legacy comparison in each driver doc; CPS import not yet verified, see BACKLOG.md), each with docs, fixtures, round-trip and differential tests.
-6. **Selection and merge**: the selection model (Filtering and Selection) and `merge` in the core, CLI parity with legacy for the three focus drivers confirmed.
-7. **More drivers**: qdmr native YAML (covers many radios, and RadioFoundry's editor format), RadioFoundry (via qdmr YAML until its native format exists; then a dedicated driver), and `ailunce_hd1` ported from legacy. Each with docs, fixtures, and tests.
-8. **Polish and release**: default bandplan review against FCC sources, accessibility pass, browser matrix, fuzzing the parsers, README rewrite, GitHub Pages deployment, first public release of the web page and CLI binaries. `legacy/` stays (excluded from the workspace) until the deprioritized drivers are ported or dropped.
+6. **Codeplug editor** (done 2026-12-12; verified in headless Chrome only, not yet Firefox, Safari, real screen readers, or touch; ~50 ms per edit and smooth scrolling at 4080 channels; wasm 588 KB gzipped) (Web UI, Codeplug Editor), in order, each step leaving the page working:
+   1. Core: `Session`, `Edit` commands, field schema, view rows, view sorting, `E` diagnostics. Tests per command (including bad ids, fields, values, and indexes), undo/redo, and a property test that random command sequences never panic and leave every reference resolvable; importing a fixture and exporting it after no-op edits matches the plain export.
+   2. Wasm and worker: a `Session` class (`from_import`, `from_json`, `new_empty`, `apply`, `undo`, `redo`, `fields`, `rows`, `sorted_ids`, `set_check_target`, `export`, `save_json`); the working copy stays in the worker. Node smoke test applying commands to the fixtures. Breaking change to the worker protocol (the page no longer holds the codeplug).
+   3. Page restructure: top area with Load and Export tabs (Export is the former Convert step, plus Save), editor toolbar, tabs with the read-only virtualized grid replacing the review tables, Problems tab, Config tab. Autosave and restore.
+   4. Editing: quick edit, selection, Add/Duplicate/Delete, bulk edit form and Ctrl/Cmd+Enter, mode changes, item form, undo/redo, side-effect notices, cell and row problem marks.
+   5. Organizing: quick filter, view sort and "make this the order", move (drag, keyboard, to position), member editors for zones, scan lists, and talkgroup lists, "Add to zone/scan list/talkgroup list".
+   6. Accessibility and phone-width pass, performance check on a generated 4000-channel codeplug (an edit is reflected within 100 ms on a mid-range laptop; scrolling stays smooth), user docs (`docs/editor.md`: workflows and shortcuts; README), manual browser checklist in `web/README.md`.
+
+   Exit: a fixture can be loaded, edited with every command through keyboard alone, saved, restored after a reload, and exported; all checks pass; wasm size growth recorded in CONTINUITY.md.
+7. **Selection and merge**: the selection model (Filtering and Selection) and `merge` in the core, CLI parity with legacy for the three focus drivers confirmed.
+8. **More drivers**: qdmr native YAML (covers many radios, and RadioFoundry's editor format), RadioFoundry (via qdmr YAML until its native format exists; then a dedicated driver), and `ailunce_hd1` ported from legacy. Each with docs, fixtures, and tests.
+9. **Polish and release**: default bandplan review against FCC sources, accessibility pass, browser matrix, fuzzing the parsers, README rewrite, GitHub Pages deployment, first public release of the web page and CLI binaries. `legacy/` stays (excluded from the workspace) until the deprioritized drivers are ported or dropped.
 
 ## Risks
 
@@ -164,6 +249,10 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. Filtering will be d
 * **Encodings unknown**: which encoding each CPS writes (and accepts) is undocumented. Mitigation: detection with user override and visible reporting; research per CPS; fixtures with non-ASCII names.
 * **CPS acceptance only testable on Windows with each CPS**: generated packages can be checked against fixtures automatically, but "the CPS imports it" needs manual testing by the maintainer. Mitigation: byte-for-byte round-trip tests against real exports; a manual verification checklist per driver recorded in CONTINUITY.md.
 * **Rewrite regressions**: the legacy code encodes behavior that isn't written down. Mitigation: differential tests against legacy output; intended differences listed explicitly.
+* **Editor complexity**: a hand-built grid (virtualization, keyboard navigation, inline editors, drag reorder) is the largest piece of TypeScript in the project, and grids are hard to make accessible. Mitigation: build it from the field schema so it stays generic; the item form is the accessible and phone-width path; keyboard-only and screen-reader checks in the manual checklist.
+* **Editor performance and memory**: re-validating and re-rendering after every edit, and undo snapshots, on a 4000-channel codeplug with large extras (the RMHAM Anytone export). Mitigation: only changed rows cross the worker boundary; undo steps store only what changed; measured natively at about 15-26 ms per edit for 4000 channels (CONTINUITY.md); deriving dirty rows from the undo step and incremental validation are the fallbacks.
+* **Extras after edits**: driver-specific extras were captured for the item as it was; after edits they may no longer fit (e.g., a digital-only column on a channel switched to FM). Mitigation: mode changes clear extras with a report; drivers must tolerate extras that don't match the item.
+* **Autosave privacy**: the codeplug persists in the browser's storage. Mitigation: stated in the privacy notice, restore/discard offered on load, discard in Settings, nothing stored before the user loads something.
 * **Scope creep**: editors, bulk editing, and more drivers are all attractive. Mitigation: they live in BACKLOG.md and are promoted only after the phases above.
 * **Maintainability**: the stack grows (wasm-bindgen, TypeScript, Vite, CI). Mitigation: keep `plungle-wasm` and `web/` thin; all logic in Rust; plain, well-commented code.
 * **Browser support**: folder drop and the `webkitdirectory` picker differ between browsers; zip upload is the universal fallback.
@@ -193,9 +282,20 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. Filtering will be d
 ## Decisions (2026-12-12)
 
 * ODS support is deferred to BACKLOG.md (not needed); JSON is the only shared-format serialization for now.
-* Filtering/selection and merge stay in Phase 6.
-* New Phase 7: qdmr, RadioFoundry, and Ailunce HD1 drivers; polish and release becomes Phase 8.
+* Filtering/selection and merge stay in Phase 6 (now Phase 7, see below).
+* New Phase 7 (now Phase 8): qdmr, RadioFoundry, and Ailunce HD1 drivers; polish and release becomes Phase 8 (now Phase 9).
 * Phases 2-4 proceed without waiting for the manual browser check of the spike.
+
+## Decisions (2026-12-12, after Phase 5)
+
+* New Phase 6: a graphical codeplug editor replaces the step-by-step page (top area with Load and Export tabs, tabbed editor below). Selection and merge become Phase 7, more drivers Phase 8, polish and release Phase 9.
+* Editing logic lives in the core (typed edit commands on a session that owns the working copy); the page sends commands and renders rows.
+* The grid is hand-built in vanilla TypeScript (no grid library), for control over accessibility, theming, and the asynchronous worker round trip.
+* The Config tab covers radio IDs and codeplug information only; a general-settings model stays in BACKLOG.md.
+* The working copy is autosaved in the browser (IndexedDB) and offered for restore.
+* Sorting a column sorts the view; making it the codeplug order is an explicit action.
+* The editor uses explicit selection; criteria-based selection waits for the Phase 7 selection model.
+* Setting a channel's RX frequency keeps its offset (TX moves with it, reported with Undo); TX or Offset change the split. Actions apply only to visible rows: filtering drops hidden rows from the selection. A bulk edit is one `batch` edit (one undo step).
 
 ## Open Questions
 

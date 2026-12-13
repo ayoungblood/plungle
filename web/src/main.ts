@@ -1,91 +1,85 @@
-// plungle web page: load -> review -> convert. All conversion logic lives in the Rust core
-// (running in a worker); this file only moves data between the page and the worker.
+// plungle web page: a Load/Export area above a tabbed codeplug editor. All logic on codeplugs
+// lives in the Rust core (running in a worker, which owns the working copy); this file owns what
+// the page's modules share (status, busy locking, error banner, settings) and wires them up.
 import "./style.css";
 import { DiagnosticsPanel } from "./diagnostics-panel";
-import { byId, el, setChildren, setOptions } from "./dom";
-import { downloadBlob, downloadText } from "./download";
+import { byId, el, setChildren } from "./dom";
+import { downloadText } from "./download";
+import { Autosave } from "./editor/autosave";
+import type { AppContext } from "./editor/context";
+import { Editor, type EditorHost } from "./editor/editor";
+import { ExportTab } from "./editor/export-tab";
+import { LoadTab } from "./editor/load-tab";
+import { EditorStore } from "./editor/store";
+import { EditorToolbar, NoticeBar } from "./editor/toolbar";
+import { TopTabs } from "./editor/top-tabs";
 import { BugError, CancelledError, Engine, InputReadError } from "./engine";
-import { dragHasFiles, fromDrop, fromInput } from "./files";
-import { formatSize, plural, safeFileName, sourceName } from "./format";
-import { renderMarkdown } from "./markdown";
-import type { NamedFile, Op } from "./protocol";
-import { countsSummary, severityCounts } from "./report";
-import { renderFiles, renderReview } from "./review";
-import {
-  type DriverInfo,
-  type ExportResponse,
-  type ImportResponse,
-  PLUNGLE_JSON,
-} from "./types";
-
-// Text encodings offered for override ("" = automatic detection). Labels are WHATWG names
-// understood by the core.
-const ENCODINGS: { value: string; label: string }[] = [
-  { value: "", label: "Automatic" },
-  { value: "utf-8", label: "UTF-8" },
-  { value: "windows-1252", label: "Windows-1252 (Western European)" },
-  { value: "utf-16le", label: "UTF-16 little-endian" },
-  { value: "utf-16be", label: "UTF-16 big-endian" },
-  { value: "iso-8859-1", label: "ISO-8859-1 (Latin-1)" },
-  { value: "windows-1250", label: "Windows-1250 (Central European)" },
-  { value: "windows-1251", label: "Windows-1251 (Cyrillic)" },
-  { value: "gbk", label: "GBK (Simplified Chinese)" },
-  { value: "shift_jis", label: "Shift JIS (Japanese)" },
-];
+import { plural } from "./format";
+import type { Op } from "./protocol";
+import type { DriverInfo } from "./types";
 
 const BANDPLAN_KEY = "plungle.bandplan";
 const ISSUES_URL = "https://github.com/ayoungblood/plungle/issues/new";
 
-// ---- State ----------------------------------------------------------------------------------
+// ---- State and shared objects ---------------------------------------------------------------
 
 const engine = new Engine();
+const store = new EditorStore(engine);
 
 const state = {
   version: "",
   formats: [] as DriverInfo[],
-  files: [] as NamedFile[],
-  /** Chosen source format; "" means detect automatically. */
-  format: "",
-  encoding: "",
   /** Bandplan override (JSON text); "" means the built-in default. */
   bandplan: "",
-  imported: null as ImportResponse | null,
-  /** A finished conversion, with the target and source name it was made for. */
-  exported: null as { response: ExportResponse; target: string; source: string } | null,
-  /** Incremented whenever a conversion result is discarded or replaced (see runExport). */
-  exportSeq: 0,
-  /** Incremented per import so a slow, outdated response never overwrites a newer one. */
-  importSeq: 0,
   /** Number of operations running; the page is locked while it is above zero. */
   busy: 0,
 };
 
-// ---- Elements -------------------------------------------------------------------------------
-
 const statusEl = byId("status");
 const crashEl = byId("crash");
-const formatSelect = byId<HTMLSelectElement>("format");
-const encodingSelect = byId<HTMLSelectElement>("encoding");
-const targetSelect = byId<HTMLSelectElement>("target");
-const convertButton = byId<HTMLButtonElement>("convert");
 const controls = byId<HTMLFieldSetElement>("controls");
 const cancelButton = byId<HTMLButtonElement>("cancel");
-const downloadButton = byId<HTMLButtonElement>("download");
-const confirmRow = byId("confirm-row");
-const confirmBox = byId<HTMLInputElement>("confirm");
+const editorArea = byId("editor-area");
 
-const importPanel = new DiagnosticsPanel({
-  reportTitle: () => `plungle ${state.version} import report for "${sourceName(state.files.map((f) => f.name))}"`,
-  fileBase: () => safeFileName(sourceName(state.files.map((f) => f.name))),
+const topTabs = new TopTabs({
+  load: { button: byId<HTMLButtonElement>("top-tab-load"), panel: byId("top-panel-load") },
+  export: { button: byId<HTMLButtonElement>("top-tab-export"), panel: byId("top-panel-export") },
 });
-byId("review-diagnostics").append(importPanel.element);
+topTabs.setEnabled("export", false);
 
-const exportPanel = new DiagnosticsPanel({
-  reportTitle: () =>
-    `plungle ${state.version} conversion report for "${state.exported?.source ?? ""}" to ${state.exported?.target ?? ""}`,
-  fileBase: () => `${safeFileName(state.exported?.source ?? "codeplug")}-${state.exported?.target ?? "report"}`,
+const autosave = new Autosave(async () => {
+  if (!store.isOpen) return null;
+  const json = await guard("saveJson", () => engine.call("saveJson", {}));
+  if (json === undefined) return null;
+  return { json, sourceName: store.source.name, format: store.source.format, unsaved: store.unsaved };
 });
-byId("result-diagnostics").append(exportPanel.element);
+
+const ctx: AppContext = {
+  engine,
+  store,
+  autosave,
+  topTabs,
+  get version() {
+    return state.version;
+  },
+  get formats() {
+    return state.formats;
+  },
+  get bandplan() {
+    return state.bandplan;
+  },
+  formatInfo: (id) => state.formats.find((f) => f.id === id),
+  setStatus,
+  dismissCrash: () => {
+    crashEl.hidden = true;
+  },
+  isBusy: () => state.busy > 0,
+  working,
+  guard,
+};
+
+const loadTab = new LoadTab(ctx);
+const exportTab = new ExportTab(ctx);
 
 const bandplanPanel = new DiagnosticsPanel({
   reportTitle: () => `plungle ${state.version} bandplan check`,
@@ -108,6 +102,9 @@ let elapsedTimer: ReturnType<typeof setInterval> | undefined;
 function startBusy(): void {
   if (state.busy++ > 0) return;
   controls.disabled = true;
+  // No edits while a load may replace the working copy: the editor ignores input and the store refuses edits.
+  editorArea.inert = true;
+  store.locked = true;
   statusEl.setAttribute("aria-busy", "true");
   const started = Date.now();
   elapsedTimer = setInterval(() => {
@@ -124,17 +121,15 @@ function endBusy(): void {
   clearInterval(elapsedTimer);
   cancelButton.hidden = true;
   controls.disabled = false;
+  editorArea.inert = false;
+  store.locked = false;
   statusEl.removeAttribute("aria-busy");
 }
 
-/** Runs `task` (an engine call for `op`) while showing `message`; shows internal errors and unreadable files. */
-async function working<T>(op: Op, message: string, task: () => Promise<T>): Promise<T | undefined> {
-  startBusy();
-  setStatus(message);
+/** Runs `task` (an engine call for `op`); reports internal errors and unreadable input. undefined if it failed. */
+async function guard<T>(op: Op, task: () => Promise<T>): Promise<T | undefined> {
   try {
-    const result = await task();
-    crashEl.hidden = true;
-    return result;
+    return await task();
   } catch (e) {
     if (e instanceof CancelledError) {
       setStatus("Cancelled. plungle was restarted; you can try again.");
@@ -145,6 +140,15 @@ async function working<T>(op: Op, message: string, task: () => Promise<T>): Prom
       setStatus("plungle hit an internal error (see the message above).");
     }
     return undefined;
+  }
+}
+
+/** `guard`, with the page locked and a status message while the task runs. */
+async function working<T>(op: Op, message: string, task: () => Promise<T>): Promise<T | undefined> {
+  startBusy();
+  setStatus(message);
+  try {
+    return await guard(op, task);
   } finally {
     endBusy();
   }
@@ -157,8 +161,8 @@ function showCrash(error: BugError): void {
     `plungle version: ${state.version || "unknown"}`,
     `Browser: ${navigator.userAgent}`,
     `Operation: ${error.op}`,
-    `Source format: ${state.format || "auto"}   Encoding: ${state.encoding || "auto"}   Target: ${targetSelect.value || "none"}`,
-    `Files: ${plural(state.files.length, "file")} (names and contents not included)`,
+    `Source format: ${loadTab.chosenFormat || "auto"}   Encoding: ${loadTab.chosenEncoding || "auto"}   Target: ${exportTab.target || "none"}`,
+    `Files: ${plural(loadTab.fileCount, "file")} (names and contents not included)`,
     `Error: ${error.message}`,
     ...(error.consoleOutput.length ? ["Console:", ...error.consoleOutput] : []),
   ].join("\n");
@@ -181,7 +185,8 @@ function showCrash(error: BugError): void {
     el(
       "p",
       {},
-      "This is a bug in plungle, not a problem with your files. plungle has been restarted, so you can try again. " +
+      "This is a bug in plungle, not a problem with your files. plungle has been restarted, so you can try again; " +
+        "if you were editing, the last automatically saved copy is reopened. " +
         "Please report it with the text below. The report leaves out your codeplug and file names, but the error " +
         "text can quote a fragment of a file (for example a name or value that triggered the bug), so read it " +
         "and remove anything you do not want to share.",
@@ -198,282 +203,87 @@ function showCrash(error: BugError): void {
   crashEl.scrollIntoView({ block: "nearest" });
 }
 
-function formatInfo(id: string): DriverInfo | undefined {
-  return state.formats.find((f) => f.id === id);
-}
+// ---- The editor -----------------------------------------------------------------------------
 
-function showInstructions(container: HTMLElement, heading: string, info: DriverInfo | undefined, text: string | undefined): void {
-  if (!info || !text) {
-    container.hidden = true;
+const formatName = (id: string) => ctx.formatInfo(id)?.name ?? id;
+
+const toolbar = new EditorToolbar(store, {
+  formats: () => state.formats,
+  guard: (task) => guard("apply", task),
+  setStatus,
+  onCheckTarget: () => editor.refreshProblems(),
+});
+
+const editorHost: EditorHost = {
+  setStatus,
+  guard: (task) => guard("apply", task),
+  formatName,
+  loadJson: () => guard("saveJson", () => engine.call("saveJson", {})),
+  problemsTitle: () => `plungle ${state.version} problems in "${store.source.name}"`,
+  checkedAgainst: () =>
+    store.checkTarget
+      ? `the bandplan and the ${formatName(store.checkTarget)} limits`
+      : 'the bandplan (choose a radio under "Check against" to check its limits too)',
+};
+const editor = new Editor(store, editorHost);
+const notices = new NoticeBar(store, () => toolbar.undo());
+
+byId("toolbar-slot").append(toolbar.element);
+byId("notice-slot").append(notices.element);
+byId("editor-slot").append(editor.element);
+
+store.subscribe((event) => {
+  switch (event.type) {
+    case "open":
+      editorArea.hidden = false;
+      topTabs.setEnabled("export", true);
+      topTabs.select(null); // collapse Load so the editor is in view
+      autosave.schedule();
+      break;
+    case "close":
+      editorArea.hidden = true;
+      topTabs.setEnabled("export", false);
+      autosave.cancel();
+      break;
+    case "modified":
+    case "saved":
+      autosave.schedule();
+      break;
+  }
+});
+autosave.onStatus = (status) => toolbar.showAutosave(status, autosave.failed);
+
+// The worker was restarted while it held the working copy (a crash, or the user cancelled a long
+// operation): reopen the last automatic save.
+engine.onSessionLost = () => void recoverSession();
+
+async function recoverSession(): Promise<void> {
+  store.close();
+  const copy = await autosave.load();
+  if (!copy) {
+    topTabs.select("load");
+    setStatus("plungle was restarted and your working copy could not be recovered, because no automatic copy had been saved yet. Load your files again.");
     return;
   }
-  setChildren(container, el("h3", {}, heading), renderMarkdown(text));
-  container.hidden = false;
-}
-
-// ---- Step 1: load ---------------------------------------------------------------------------
-
-/** Detected encodings arrive as T0001 info diagnostics located at the file ("Read as UTF-8 (...)"). */
-function encodingNotes(): Map<string, string> {
-  const notes = new Map<string, string>();
-  for (const d of state.imported?.diagnostics ?? []) {
-    if (d.code === "T0001" && d.location?.file) notes.set(d.location.file, d.message);
-  }
-  return notes;
-}
-
-function renderFileList(): void {
-  const value = state.imported?.value;
-  const entries = value
-    ? value.files.map((f) => ({ path: f.path, size: f.size }))
-    : state.files.map((f) => ({ path: f.name, size: f.file.size }));
-  const encodingNote = encodingNotes();
-  const MAX = 50;
-  const items = entries.slice(0, MAX).map((f) =>
-    el(
-      "li",
-      {},
-      el("span", { class: "file-name" }, f.path),
-      ` (${formatSize(f.size)})`,
-      encodingNote.has(f.path) && el("span", { class: "muted" }, ` - ${encodingNote.get(f.path)}`),
-    ),
-  );
-  if (entries.length > MAX) items.push(el("li", { class: "muted" }, `...and ${entries.length - MAX} more`));
-  setChildren(byId("file-list"), ...items);
-  byId("loaded").hidden = entries.length === 0;
-  byId("source-options").hidden = state.files.length === 0;
-}
-
-function populateSourceFormats(): void {
-  const detected = state.imported?.detected ?? [];
-  setOptions(formatSelect, [
-    { value: "", label: "Detect automatically" },
-    ...state.formats
-      .filter((f) => f.can_parse)
-      .map((f) => ({
-        value: f.id,
-        label: f.name + (detected.some((d) => d.driver === f.id) ? " (detected)" : ""),
-      })),
-  ]);
-}
-
-function renderSourceOptions(): void {
-  const value = state.imported?.value;
-  const detected = state.imported?.detected ?? [];
-  populateSourceFormats();
-  // Show what was actually used when detecting automatically.
-  formatSelect.value = state.format || value?.format || detected[0]?.driver || "";
-
-  const hint = byId("format-hint");
-  const best = detected[0];
-  if (state.format) hint.textContent = "";
-  else if (best) hint.textContent = `Detected: ${best.name} (${best.detection}). Change it if that is wrong.`;
-  else hint.textContent = "Could not recognize these files. Choose the format from the list.";
-
-  const shown = formatInfo(formatSelect.value);
-  showInstructions(
-    byId("source-instructions"),
-    shown ? `How to export from ${shown.cps}` : "",
-    shown,
-    shown?.export_instructions,
-  );
-}
-
-async function loadFiles(files: NamedFile[]): Promise<void> {
-  if (state.busy > 0) {
-    // Drops are accepted anywhere on the page, even while the controls are locked.
-    setStatus("plungle is busy. Wait for it to finish, or cancel, then load the files again.");
-    return;
-  }
-  if (files.length === 0) {
-    setStatus("No files found. Choose or drop the files a CPS exported.");
-    return;
-  }
-  state.files = files;
-  state.format = "";
-  state.encoding = "";
-  encodingSelect.value = "";
-  state.imported = null;
-  resetExport();
-  renderAll();
-  await runImport();
-}
-
-/** Redraws everything that depends on the loaded files and the import result. */
-function renderAll(): void {
-  renderFileList();
-  renderSourceOptions();
-  renderReviewSection();
-  renderConvertSection();
-}
-
-/** Reads the loaded files with the current format/encoding choice and shows the result. */
-async function runImport(): Promise<void> {
-  const seq = ++state.importSeq;
-  const response = await working("import", `Reading ${plural(state.files.length, "file")}...`, () =>
-    engine.call("import", {
-      files: state.files,
-      options: { format: state.format || undefined, encoding: state.encoding || undefined },
-      bandplan: state.bandplan,
-    }),
-  );
-  if (seq !== state.importSeq) return; // a newer import replaced this one
-  // A failed or cancelled import must not leave results of different files or settings on screen.
-  state.imported = response ?? null;
-  resetExport();
-  renderAll();
-  if (!response) return;
-
-  const value = response.value;
-  if (value) {
-    setStatus(`Read ${plural(value.counts.channels, "channel")} (${countsSummary(response.diagnostics)}).`);
+  // Only the last second or so of changes can be missing; treat the copy as unsaved to be safe.
+  const ok = await loadTab.openJson({ ...copy, unsaved: true }, "Restoring your working copy...");
+  if (ok) {
+    setStatus(`plungle was restarted. Your working copy was restored from the automatic copy saved at ${new Date(copy.savedAt).toLocaleTimeString()}; changes made after that are lost.`);
   } else {
-    setStatus("These files could not be read. See the problems listed under Review.");
+    topTabs.select("load");
   }
 }
 
-// ---- Step 2: review -------------------------------------------------------------------------
-
-const COUNT_LABELS: [keyof NonNullable<ImportResponse["value"]>["counts"], string, string][] = [
-  ["channels", "channel", "channels"],
-  ["zones", "zone", "zones"],
-  ["talkgroups", "talkgroup", "talkgroups"],
-  ["talkgroup_lists", "talkgroup list", "talkgroup lists"],
-  ["scan_lists", "scan list", "scan lists"],
-  ["radio_ids", "radio ID", "radio IDs"],
-];
-
-function renderReviewSection(): void {
-  const response = state.imported;
-  byId("review-section").hidden = !response;
-  if (!response) return;
-  const value = response.value;
-  const summary = byId("review-summary");
-  if (value) {
-    const format = formatInfo(value.format);
-    setChildren(
-      summary,
-      `Read from ${format?.name ?? value.format}. Checked against the bandplan "${value.bandplan.name}". `,
-      "Everything below is read-only.",
-    );
-    setChildren(
-      byId("counts"),
-      ...COUNT_LABELS.map(([key, one, many]) =>
-        el("li", {}, el("strong", {}, String(value.counts[key])), ` ${value.counts[key] === 1 ? one : many}`),
-      ),
-    );
-    renderReview(byId("review-tables"), value.codeplug);
-    renderFiles(byId("review-files"), value.files, encodingNotes());
-    byId("bandplan-name").textContent = value.bandplan.name;
-  } else {
-    setChildren(summary, "Nothing could be read from these files.");
-    setChildren(byId("counts"));
-    setChildren(byId("review-tables"));
-    setChildren(byId("review-files"));
+// Warn before closing when the last edit is not safe yet: the automatic copy is still waiting for
+// its 1 s delay or being written, or there is no automatic copy at all (no browser storage).
+window.addEventListener("beforeunload", (e) => {
+  if (store.isOpen && ((autosave.failed && store.unsaved) || autosave.status.state === "pending")) {
+    e.preventDefault();
+    e.returnValue = "";
   }
-  importPanel.set(response.diagnostics);
-}
+});
 
-// ---- Step 3: convert ------------------------------------------------------------------------
-
-/** Discards the conversion result; a response still in flight for it is ignored (exportSeq). */
-function resetExport(): void {
-  state.exportSeq++;
-  state.exported = null;
-  byId("result").hidden = true;
-}
-
-function renderConvertSection(): void {
-  const value = state.imported?.value;
-  byId("convert-section").hidden = !value;
-  if (!value) return;
-  const targets = state.formats.filter((f) => f.can_generate);
-  const previous = targetSelect.value;
-  setOptions(
-    targetSelect,
-    targets.map((f) => ({ value: f.id, label: f.name })),
-  );
-  // Default to a different format than the source, since converting to the same one is rarely
-  // the goal; keep the user's earlier choice when there is one.
-  if (!targets.some((t) => t.id === previous)) {
-    targetSelect.value = targets.find((t) => t.id !== value.format)?.id ?? PLUNGLE_JSON;
-  }
-  renderTargetInstructions();
-}
-
-function renderTargetInstructions(): void {
-  const info = formatInfo(targetSelect.value);
-  showInstructions(byId("target-instructions"), info ? `How to import into ${info.cps}` : "", info, info?.import_instructions);
-}
-
-async function runExport(): Promise<void> {
-  const value = state.imported?.value;
-  if (!value) return;
-  resetExport();
-  const seq = state.exportSeq;
-  // Capture what this conversion is for; the page is locked while it runs, but the result must
-  // never be labelled with whatever the selects say later.
-  const target = targetSelect.value;
-  const source = sourceName(state.files.map((f) => f.name));
-  const response = await working("export", "Converting...", () =>
-    engine.call("export", { codeplug: value.codeplug, target }),
-  );
-  if (!response || seq !== state.exportSeq) return;
-  state.exported = { response, target, source };
-  exportPanel.set(response.diagnostics);
-  byId("result").hidden = false;
-
-  const errors = severityCounts(response.diagnostics).error;
-  const summary = byId("result-summary");
-  const downloadArea = byId("download-area");
-  if (response.name === null) {
-    summary.textContent = "Nothing was generated. See the errors above.";
-    downloadArea.hidden = false;
-    downloadButton.hidden = true;
-    confirmRow.hidden = true;
-    setStatus("Conversion failed.");
-    return;
-  }
-  downloadButton.hidden = false;
-  downloadButton.textContent = response.is_zip ? "Download zip" : "Download file";
-  summary.textContent =
-    `Ready: ${downloadName(state.exported)} (${formatSize(response.bytes.length)}). ` +
-    (errors > 0
-      ? `The report above lists ${plural(errors, "error")}. Review them before using this file.`
-      : response.diagnostics.length === 0
-        ? "No problems found."
-        : `${countsSummary(response.diagnostics)}.`);
-  confirmRow.hidden = errors === 0;
-  confirmBox.checked = false;
-  downloadButton.disabled = errors > 0;
-  setStatus(errors > 0 ? `Converted with ${plural(errors, "error")}.` : "Converted. Check the report, then download.");
-  byId("result").scrollIntoView({ block: "nearest" });
-}
-
-function downloadName(exported: NonNullable<typeof state.exported>): string {
-  const { response, target, source } = exported;
-  if (response.is_zip) return `${safeFileName(source)}-${target}.zip`;
-  return safeFileName(response.name ?? "codeplug");
-}
-
-function mimeFor(name: string): string {
-  if (name.endsWith(".zip")) return "application/zip";
-  if (name.endsWith(".json")) return "application/json";
-  if (name.endsWith(".csv")) return "text/csv";
-  return "application/octet-stream";
-}
-
-function download(): void {
-  const exported = state.exported;
-  if (!exported || exported.response.name === null) return;
-  const hasErrors = severityCounts(exported.response.diagnostics).error > 0;
-  if (hasErrors && !confirmBox.checked) return; // the button is disabled; this is a second guard
-  const name = downloadName(exported);
-  downloadBlob(name, exported.response.bytes as Uint8Array<ArrayBuffer>, mimeFor(name));
-  setStatus(`Downloaded ${name}. Verify the codeplug in your CPS before writing it to a radio.`);
-}
-
-// ---- Settings: bandplan ---------------------------------------------------------------------
+// ---- Settings: bandplan and saved copy ------------------------------------------------------
 
 function storeBandplan(text: string): void {
   try {
@@ -504,8 +314,11 @@ async function useBandplan(text: string): Promise<void> {
     bandplanPanel.element.hidden = true;
     showBandplanName(null, null);
   }
-  // Validation results depend on the bandplan, so read the loaded files again.
-  if (state.files.length > 0) await runImport();
+  // Validation depends on the bandplan: tell the open working copy, which re-validates.
+  if (store.isOpen) {
+    const applied = await working("setBandplan", "Checking the codeplug against the bandplan...", () => store.setBandplan(text));
+    if (applied) setStatus(applied.ok ? "Checked the codeplug against the bandplan again." : "The bandplan could not be applied to the codeplug.");
+  }
 }
 
 async function uploadBandplan(file: File): Promise<void> {
@@ -525,79 +338,8 @@ async function uploadBandplan(file: File): Promise<void> {
 
 // ---- Wiring ---------------------------------------------------------------------------------
 
-function wirePicker(buttonId: string, inputId: string): void {
-  const button = byId(buttonId);
-  const input = byId<HTMLInputElement>(inputId);
-  button.addEventListener("click", () => input.click());
-  input.addEventListener("change", () => {
-    const files = fromInput(input);
-    input.value = ""; // allow picking the same thing again
-    void loadFiles(files);
-  });
-}
-
-function wireDropZone(): void {
-  const zone = byId("drop");
-  // The whole page accepts drops, so a drop that misses the zone doesn't navigate away from it.
-  document.addEventListener("dragover", (ev) => {
-    if (!dragHasFiles(ev)) return;
-    ev.preventDefault();
-    zone.classList.add("over");
-  });
-  document.addEventListener("dragleave", (ev) => {
-    if (ev.relatedTarget === null) zone.classList.remove("over");
-  });
-  document.addEventListener("drop", (ev) => {
-    if (!dragHasFiles(ev) || !ev.dataTransfer) return;
-    ev.preventDefault();
-    zone.classList.remove("over");
-    // fromDrop must start synchronously: it grabs the entries before its first await.
-    fromDrop(ev.dataTransfer).then(
-      (files) => loadFiles(files),
-      (err) => setStatus(`Could not read the dropped items: ${String(err)}`),
-    );
-  });
-}
-
 function wire(): void {
-  wirePicker("pick-files-button", "pick-files");
-  wirePicker("pick-folder-button", "pick-folder");
-  wirePicker("pick-zip-button", "pick-zip");
-  wireDropZone();
-
   cancelButton.addEventListener("click", () => engine.cancel());
-
-  byId("clear").addEventListener("click", () => {
-    state.files = [];
-    state.imported = null;
-    state.format = "";
-    state.importSeq++;
-    resetExport();
-    renderFileList();
-    byId("review-section").hidden = true;
-    byId("convert-section").hidden = true;
-    byId("source-options").hidden = true;
-    setStatus("Cleared.");
-  });
-
-  formatSelect.addEventListener("change", () => {
-    state.format = formatSelect.value;
-    void runImport();
-  });
-  encodingSelect.addEventListener("change", () => {
-    state.encoding = encodingSelect.value;
-    void runImport();
-  });
-
-  targetSelect.addEventListener("change", () => {
-    resetExport();
-    renderTargetInstructions();
-  });
-  convertButton.addEventListener("click", () => void runExport());
-  confirmBox.addEventListener("change", () => {
-    downloadButton.disabled = !confirmBox.checked;
-  });
-  downloadButton.addEventListener("click", download);
 
   const bandplanInput = byId<HTMLInputElement>("bandplan-upload");
   byId("bandplan-upload-button").addEventListener("click", () => bandplanInput.click());
@@ -616,8 +358,15 @@ function wire(): void {
     downloadText("plungle-default-bandplan.json", text, "application/json");
     setStatus("Downloaded plungle-default-bandplan.json.");
   });
-
-  setOptions(encodingSelect, ENCODINGS);
+  byId("discard-saved").addEventListener("click", async () => {
+    await autosave.clear();
+    loadTab.showOffer(null);
+    setStatus(
+      store.isOpen
+        ? "Discarded the saved working copy. It is saved again as you keep editing."
+        : "Discarded the saved working copy.",
+    );
+  });
 }
 
 async function boot(): Promise<void> {
@@ -627,7 +376,8 @@ async function boot(): Promise<void> {
   state.version = info.version;
   state.formats = info.formats;
   byId("version").textContent = `v${info.version}`;
-  populateSourceFormats();
+  loadTab.populateSourceFormats();
+  toolbar.populateTargets();
 
   // Restore a remembered bandplan override, but only if it is still valid.
   const stored = readStoredBandplan();
@@ -640,7 +390,12 @@ async function boot(): Promise<void> {
       storeBandplan("");
     }
   }
-  setStatus("Ready. Choose or drop your files to begin.");
+
+  // An automatic copy from an earlier visit is offered for restore.
+  const saved = await autosave.load();
+  if (saved) loadTab.showOffer(saved);
+  toolbar.showAutosave(autosave.status, autosave.failed);
+  setStatus(saved ? "Ready. Restore your saved work, or choose or drop your files to begin." : "Ready. Choose or drop your files to begin, or start an empty codeplug.");
 }
 
 void boot();

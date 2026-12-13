@@ -8,13 +8,13 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 
 | Driver / CPS | Radios | Priority | Notes |
 |---|---|---|---|
-| qdmr native (extensible YAML codeplug) | every radio qdmr supports: many Radioddity, TYT, Retevis, Anytone, Baofeng, BTECH, Kydera, ... | planned (PLAN.md Phase 7) | One driver covers a large number of radios. Format notes for qdmr 0.11.2 in `legacy/src/radios/qdmr_generic.rs`; branch `radios/qdmr_generic` (WIP read/write). Supersedes the TYT MD-UV390 CPS driver. Spec mirror: https://radiofoundry.org/docs/spec/qdmr-yaml.html. |
-| RadioFoundry | open firmware (MIT) for TYT MD-380/MD-UV380/MD-9600, Retevis RT3S/RT90/RT10, Baofeng DM-32UV/DM-1701/DM-1801 Pro, Radioddity DB25-D PRO; Anytone, GD-77 family and others in progress | planned (PLAN.md Phase 7) | https://radiofoundry.org/, repo https://github.com/radiofoundry/radiofoundry. Its editor reads/writes qdmr YAML today, so the qdmr driver covers it first; its own native codeplug format is a draft ("not built yet", https://radiofoundry.org/docs/spec/codeplug-native.html). Add a dedicated driver once the native format exists. Checked 2026-12-12. |
+| qdmr native (extensible YAML codeplug) | every radio qdmr supports: many Radioddity, TYT, Retevis, Anytone, Baofeng, BTECH, Kydera, ... | planned (PLAN.md Phase 8) | One driver covers a large number of radios. Format notes for qdmr 0.11.2 in `legacy/src/radios/qdmr_generic.rs`; branch `radios/qdmr_generic` (WIP read/write). Supersedes the TYT MD-UV390 CPS driver. Spec mirror: https://radiofoundry.org/docs/spec/qdmr-yaml.html. |
+| RadioFoundry | open firmware (MIT) for TYT MD-380/MD-UV380/MD-9600, Retevis RT3S/RT90/RT10, Baofeng DM-32UV/DM-1701/DM-1801 Pro, Radioddity DB25-D PRO; Anytone, GD-77 family and others in progress | planned (PLAN.md Phase 8) | https://radiofoundry.org/, repo https://github.com/radiofoundry/radiofoundry. Its editor reads/writes qdmr YAML today, so the qdmr driver covers it first; its own native codeplug format is a draft ("not built yet", https://radiofoundry.org/docs/spec/codeplug-native.html). Add a dedicated driver once the native format exists. Checked 2026-12-12. |
 | Motorola MotoTRBO CPS 2.0 | XPR7550 / XPR7550e first, then other MotoTRBO radios (XPR6550, ...) | P1 | Branch `radios/motorola_xpr7550` (WIP, 2025-06): `.ctb` codeplug decoded to XML, partial parse of channels and talkgroups, write stubbed; fixture `basic.ctb` + decoded XML and helper scripts to explode/sort the XML. |
 | CPEditor (MM7DBT) | Kydera CDR-300UV, Retevis RT73, Radioddity DB25-D, DB40-D, GD-8 | P1 | Branches `radios/cpeditor_radioddity`, `radios/radioddity_db25d`. |
 | Alinco DJ-MD5T/TGP (port legacy `alinco_djmd5t`) | Alinco DJ-MD5T, DJ-MD5TGP | P3 | Deprioritized 2026-12-11. Legacy driver + fixtures; reuse the Anytone family module. |
 | TYT MD-UV390 (port legacy `tyt_mduv390`) | TYT MD-UV390 | P3 | Deprioritized; qdmr/RadioFoundry cover this radio better. |
-| Ailunce HD1 (port legacy `ailunce_hd1`) | Ailunce HD1 | planned (PLAN.md Phase 7) | CPS exports only channels and contacts. |
+| Ailunce HD1 (port legacy `ailunce_hd1`) | Ailunce HD1 | planned (PLAN.md Phase 8) | CPS exports only channels and contacts. |
 | Alinco | DJ-500, DR-MD500 | P3 | Branches `radios/alinco_dj-500`, `radios/alinco_drmd500`; likely the Anytone/Alinco family module. |
 | Anytone family | D578UV, D168UV, other x78 variants | P2 | Check how far the `anytone_x78` dialect stretches; needs exports. Branch `radios/anytone_d878uv`. |
 | Yaesu | FT-3D | P3 | Branch `radios/yaesu_ft3d`. |
@@ -31,8 +31,8 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 * **chirp_generic**: test against real CHIRP imports; the less common tone/cross modes (P2).
 * **anytone_x78**: verify on the CPS that a partial package (six modeled files plus `.LST`) imports, whether the `.LST` is needed, Turbo = 7 W, the 220-225 MHz and 480 MHz range limits, and the list sizes (P1). D578UV: its real wattage per power level, then a dialect with its own levels; until then output for the 578 layout warns that power is chosen from D878UV wattages (P2).
 * **Shared driver helpers**: name fitting, group planning, and report helpers are duplicated in `opengd77.rs`, `anytone/write.rs`, and `chirp.rs`; move them to a shared module once the three drivers settle (P2).
-* **wasm size**: 521 KB gzipped after Phase 5 (470 KB before); profile (`twiggy`) before Phase 7 adds three more drivers (P2).
-* **ailunce_hd1** (Phase 7): contacts and priority contacts mapping, the duplicated `Tx Authority` column.
+* **wasm size**: 588 KB gzipped after Phase 6 (521 KB after Phase 5, 470 KB before); profile (`twiggy`) before Phase 8 adds three more drivers (P2).
+* **ailunce_hd1** (Phase 8): contacts and priority contacts mapping, the duplicated `Tx Authority` column.
 * **Model**: improved scan list support (priority channels, per-channel scan list vs. skip flags across CPSs) (P1); DMR ID per channel and multiple radio IDs (P2); analog features (DTMF, 2-tone, 5-tone), APRS settings, roaming (P3).
 
 ## Features
@@ -41,14 +41,15 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 
 * **Graphical bandplan editor** in the web page: view bands on a frequency axis, add/edit/remove bands and offsets, validate live, download the result (P1).
 * **Built-in bandplans for other regions** (IARU Regions 1/2/3, country variants) selectable in settings (P2).
-* **Graphical codeplug editor**: edit channels, zones, scan lists, talkgroups, and lists in tables in the web page, with live validation and the same diagnostics (P2).
-* **Filtering and bulk editing tools** in the web page, built on the core selection model (PLAN.md, Filtering and Selection): select by band, mode, zone, name pattern; bulk set power, timeout, color code, timeslot; rename with patterns; sort; renumber (P1).
-* **Merge in the web page**: combine several codeplugs with conflict resolution instead of first-wins (P2).
+* **Criteria selection in the editor**, built on the Phase 7 selection model (PLAN.md, Filtering and Selection): select by band, mode, zone, name pattern; rename with patterns (find and replace in names) (P1). Explicit selection, bulk edit, and sorting are in the Phase 6 editor.
+* **Merge in the web page**: load several codeplugs side by side in the Load tab and combine them into the working copy, with conflict resolution instead of first-wins. The Phase 6 Load tab is built around a list of sources for this (P1).
+* **General settings model** (radio name, intro lines, default squelch/power, and similar) mapped by the drivers and edited in the editor's Config tab (P2).
+* **Clipboard in the editor**: copy cells as TSV and paste ranges from a spreadsheet, parsed by the core (P2).
 * **Codeplug diff**: compare two codeplugs (or before/after conversion) item by item (P2).
 * **Name abbreviation rules** for short name limits (user-defined substitutions applied before truncation) (P3).
 * **Repeater directory import** (e.g., RepeaterBook export) as a source (P3).
 * **Offline install (PWA)** of the web page (P3).
-* **TUI** for editing codeplugs (P3; probably superseded by the web editor).
+* **TUI** for editing codeplugs (P3; probably superseded by the Phase 6 web editor).
 * **Localization** of the web page (P3).
 
 ## Infrastructure and release

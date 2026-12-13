@@ -20,7 +20,7 @@ fn err(msg: impl Into<String>) -> ValueError {
 /// Parses a non-negative decimal number with at most `max_decimals` fractional digits into an
 /// integer scaled by `10^max_decimals`, exactly (no floating point). Accepts "146.52", "146",
 /// ".5", surrounding whitespace. Rejects signs, exponents, and extra digits.
-fn parse_fixed(text: &str, max_decimals: u32) -> Result<u64, ValueError> {
+pub(crate) fn parse_fixed(text: &str, max_decimals: u32) -> Result<u64, ValueError> {
     let text = text.trim();
     let (int_part, frac_part) = match text.split_once('.') {
         Some((i, f)) => (i, f),
@@ -61,7 +61,7 @@ fn parse_fixed(text: &str, max_decimals: u32) -> Result<u64, ValueError> {
 
 /// Formats `value / 10^decimals` with at least `min_decimals` and at most `decimals` fractional
 /// digits (trailing zeros beyond `min_decimals` removed).
-fn format_fixed(value: u64, decimals: u32, min_decimals: u32) -> String {
+pub(crate) fn format_fixed(value: u64, decimals: u32, min_decimals: u32) -> String {
     let scale = 10u64.pow(decimals);
     let int_part = value / scale;
     let mut frac = format!("{:0width$}", value % scale, width = decimals as usize);

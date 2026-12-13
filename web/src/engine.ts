@@ -27,10 +27,21 @@ interface Pending {
   reject: (reason: Error) => void;
 }
 
+/** Why the worker (and with it the working copy) was discarded. */
+export type SessionLoss = "crash" | "cancel";
+
 export class Engine {
   private worker: Worker | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
+  private hasSession = false;
+
+  /**
+   * Called when the worker is discarded while it held a working copy (a crash, or `cancel`). The
+   * copy is gone: the page should tell the user and reopen its last autosave with `openJson`.
+   * Fires after the outstanding calls have been rejected, at most once per lost session.
+   */
+  onSessionLost: ((reason: SessionLoss) => void) | null = null;
 
   /** Starts the worker on first use, so the wasm isn't fetched until needed. */
   private getWorker(): Worker {
@@ -47,7 +58,14 @@ export class Engine {
   call<K extends Op>(op: K, args: Calls[K]["args"]): Promise<Calls[K]["result"]> {
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
-      this.pending.set(id, { op, resolve: resolve as (v: never) => void, reject });
+      const settle = (value: Calls[K]["result"]) => {
+        // These calls install a session in the worker when their result carries an update.
+        if ((op === "import" || op === "newEmpty" || op === "openJson") && (value as { update: unknown }).update) {
+          this.hasSession = true;
+        }
+        resolve(value);
+      };
+      this.pending.set(id, { op, resolve: settle as (v: never) => void, reject });
       const request = { id, op, args } as Request;
       try {
         this.getWorker().postMessage(request);
@@ -64,6 +82,13 @@ export class Engine {
     this.worker = null;
     for (const p of this.pending.values()) p.reject(new CancelledError("Cancelled."));
     this.pending.clear();
+    this.loseSession("cancel");
+  }
+
+  private loseSession(reason: SessionLoss): void {
+    if (!this.hasSession) return;
+    this.hasSession = false;
+    this.onSessionLost?.(reason);
   }
 
   private onMessage(response: Response): void {
@@ -88,5 +113,6 @@ export class Engine {
     if (already) already.reject(new BugError(message, already.op, consoleOutput));
     for (const p of this.pending.values()) p.reject(new BugError(message, p.op, consoleOutput));
     this.pending.clear();
+    this.loseSession("crash");
   }
 }

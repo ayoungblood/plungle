@@ -7,7 +7,7 @@
 export type Severity = "error" | "warning" | "info";
 
 /** A stable diagnostic code such as "P0204"; the letter is the category (see docs/diagnostics.md). */
-export type CodeId = `${"F" | "T" | "P" | "S" | "B" | "V" | "C" | "I"}${number}`;
+export type CodeId = `${"F" | "T" | "P" | "S" | "B" | "V" | "C" | "E" | "I"}${number}`;
 
 export type ItemKind =
   | "channel"
@@ -119,7 +119,7 @@ export interface RadioId {
   number: number;
 }
 
-/** The shared format. The page never edits it; it only displays it and hands it back to export. */
+/** The shared format, as `saveJson` returns it. The page never edits it directly; edits go through the worker's session. */
 export interface Codeplug {
   plungle_format: number;
   source?: string;
@@ -188,7 +188,7 @@ export interface BandplanSummary {
 }
 
 export interface ImportValue {
-  codeplug: Codeplug;
+  // The codeplug itself stays in the worker (see `EditorUpdate` and the `saveJson` call).
   /** The format that was read (driver id or "plungle_json"). */
   format: string;
   counts: Counts;

@@ -34,7 +34,8 @@ impl fmt::Display for Severity {
 /// title. Identifiers are never reused or renumbered once released.
 ///
 /// Prefixes: `F` files/packages, `T` text encoding, `P` reading CPS input, `S` shared format
-/// (plungle JSON), `B` bandplan, `V` validation, `C` conversion/generation, `I` internal.
+/// (plungle JSON), `B` bandplan, `V` validation, `C` conversion/generation, `E` editing,
+/// `I` internal.
 macro_rules! codes {
     ($($(#[$doc:meta])* $variant:ident = ($id:literal, $severity:ident, $title:literal),)*) => {
         /// Stable identifier of a kind of problem. See `docs/diagnostics.md`.
@@ -197,6 +198,24 @@ codes! {
     /// A value was set to the target's default because the source had none.
     DefaultApplied = ("C0007", Info, "Target default used"),
 
+    // --- E: editing (the codeplug editor, `edit` module) --------------------------------------
+    /// A value typed into the editor could not be understood; nothing was changed.
+    InvalidEdit = ("E0001", Error, "Value not accepted"),
+    /// An edit names an item, field, or kind that does not exist (or cannot be edited).
+    UnknownTarget = ("E0002", Error, "Unknown item or field"),
+    /// A field does not apply to an item (for example color code on an FM channel); skipped.
+    FieldNotApplicable = ("E0003", Warning, "Field does not apply"),
+    /// Deleting items removed references to them from other items.
+    ReferencesRemoved = ("E0004", Warning, "References removed"),
+    /// Changing a channel's mode dropped settings that only exist in the old mode.
+    ValuesDropped = ("E0005", Warning, "Settings dropped by mode change"),
+    /// Driver-specific data of a channel was cleared because its mode changed.
+    ExtrasCleared = ("E0006", Warning, "Driver-specific data cleared"),
+    /// Items were not added to a list because they are already in it.
+    AlreadyMember = ("E0007", Info, "Already a member"),
+    /// Changing a channel's receive frequency moved its transmit frequency by the same amount.
+    TxMoved = ("E0008", Warning, "TX moved with RX"),
+
     // --- I: internal -------------------------------------------------------------------------
     /// A bug in plungle. Please report it.
     Internal = ("I0001", Error, "Internal error"),
@@ -222,7 +241,7 @@ impl<'de> Deserialize<'de> for Code {
 }
 
 /// The kind of codeplug item a diagnostic refers to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ItemKind {
     Channel,
@@ -526,7 +545,7 @@ mod tests {
             let id = code.id();
             assert!(seen.insert(id), "duplicate code id {id}");
             assert_eq!(id.len(), 5, "{id}");
-            assert!("FTPSBVCI".contains(&id[..1]), "{id}");
+            assert!("FTPSBVCEI".contains(&id[..1]), "{id}");
             assert!(id[1..].chars().all(|c| c.is_ascii_digit()), "{id}");
             assert_eq!(Code::from_id(id), Some(*code));
         }

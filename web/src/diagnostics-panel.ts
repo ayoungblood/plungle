@@ -1,6 +1,6 @@
 // The diagnostics panel: summary counts, severity/text filters, entries grouped by severity and
-// then by item, each with its code linked to the documentation. Used for both the import
-// diagnostics (Review) and the conversion report (Convert).
+// then by item, each with its code linked to the documentation. Used for the import diagnostics
+// (Load tab), the conversion report (Export tab), and the editor's Problems tab.
 import { el, setChildren } from "./dom";
 import { downloadText } from "./download";
 import {
@@ -20,6 +20,8 @@ export interface PanelOptions {
   reportTitle: () => string;
   /** Base name for downloaded report files (without extension). */
   fileBase: () => string;
+  /** If set, entries located at an item get a "Show" button (the editor's Problems tab uses it to jump to the item). */
+  onShow?: (d: Diagnostic) => void;
 }
 
 let panelCount = 0;
@@ -183,6 +185,15 @@ export class DiagnosticsPanel {
     setChildren(this.list, ...sections);
   }
 
+  private showButton(d: Diagnostic): HTMLElement | null {
+    const { onShow } = this.options;
+    if (!onShow || !d.location?.item || d.location.item.kind === "band") return null;
+    const button = el("button", { type: "button", class: "secondary diag-show" }, "Show");
+    button.setAttribute("aria-label", `Show ${itemLabel(d)}${d.location.field ? `, field ${d.location.field}` : ""}`);
+    button.addEventListener("click", () => onShow(d));
+    return button;
+  }
+
   private entry(d: Diagnostic): HTMLElement {
     const where = sourceLocation(d);
     return el(
@@ -206,6 +217,7 @@ export class DiagnosticsPanel {
           el("code", {}, d.change.after),
         ),
       d.help && el("div", { class: "help" }, `What to do: ${d.help}`),
+      this.showButton(d),
     );
   }
 }

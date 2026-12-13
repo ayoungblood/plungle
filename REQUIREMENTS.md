@@ -1,6 +1,6 @@
 # REQUIREMENTS.md - plungle
 
-plungle shall convert radio codeplugs between radio-specific CPS export/import packages and a standardized, shared, device-agnostic codeplug format, so that a codeplug maintained for one radio can be translated to another. Its primary form shall be **plungle-web**, a statically hosted web page that does all processing in the browser; a command-line tool shall provide the same conversions. Both shall validate codeplugs and explain every problem and every change they make in terms the user can act on.
+plungle shall convert radio codeplugs between radio-specific CPS export/import packages and a standardized, shared, device-agnostic codeplug format, so that a codeplug maintained for one radio can be translated to another. Its primary form shall be **plungle-web**, a statically hosted web page that does all processing in the browser; a command-line tool shall provide the same conversions. Both shall validate codeplugs and explain every problem and every change they make in terms the user can act on. The web page shall also be a graphical codeplug editor.
 
 This repository shall contain the source code, test fixtures (`fixtures/`), and documentation (`README.md`, `docs/`). Requirements use "shall" for mandatory behavior and "should" for desirable behavior. Values marked *(default)* shall be user-adjustable. The design is in [PLAN.md](PLAN.md); work outside these requirements is tracked in [BACKLOG.md](BACKLOG.md) and shall not be implemented until promoted here.
 
@@ -24,7 +24,7 @@ This repository shall contain the source code, test fixtures (`fixtures/`), and 
 
 ## 3. Platform and Architecture
 
-* R-PLAT-01: All conversion, validation, and format logic shall be implemented once, in Rust, in a core library with no file system access, no printing, and no global state. Front-ends shall contain no conversion logic.
+* R-PLAT-01: All conversion, validation, editing, and format logic shall be implemented once, in Rust, in a core library with no file system access, no printing, and no global state. Front-ends shall contain no conversion logic.
 * R-PLAT-02: The project shall be a Cargo workspace with separate crates for the core, the CLI, and the WebAssembly bindings, plus a TypeScript web front-end.
 * R-PLAT-03: The core shall compile for `wasm32-unknown-unknown` and for native macOS, Linux, and Windows. Core dependencies shall be wasm-compatible (pure Rust, no clock or OS access at run time unless supplied by the caller).
 * R-PLAT-04: The web page shall be a static site (HTML, JS, CSS, wasm) with no server-side code, hosted on GitHub Pages (served from the repository's project sub-path) and deployed by GitHub Actions. It shall support current versions of Chrome, Firefox, Safari, and Edge.
@@ -103,29 +103,42 @@ This repository shall contain the source code, test fixtures (`fixtures/`), and 
 
 ## 12. Web UI
 
-* R-WEB-01: The page shall guide the user through load → review → convert, and show the selected driver's export (source) and import (target) instructions.
-* R-WEB-02: Review shall show item counts, read-only tables of the codeplug, file encodings, and diagnostics (R-DIAG-04).
-* R-WEB-03: Convert shall offer every driver that can generate, plus plungle JSON, and show the conversion report before download.
+* R-WEB-01: The page shall have a top area with a *Load* tab and an *Export* tab, and the codeplug editor (section 13) below it. The Load tab shall load a CPS package or a plungle JSON file, or start an empty codeplug; show the selected driver's export instructions, the loaded files with their encodings, and the import diagnostics. Loading shall replace the working copy, after confirmation if it has unsaved changes. The Load tab should be designed so that several codeplugs can later be loaded and merged (BACKLOG.md).
+* R-WEB-02: The Export tab shall save the working copy as plungle JSON and export it to every driver that can generate, showing the target's import instructions and the conversion report before download.
 * R-WEB-04: Processing shall run in a Web Worker; the page shall stay responsive and show progress for large codeplugs.
 * R-WEB-05: The page shall state clearly that files never leave the device and that the user must verify the result and their license privileges.
 * R-WEB-06: The page shall be usable with keyboard and screen readers, at phone width, and in light and dark themes.
+* R-WEB-07: The working copy shall be saved automatically in the browser's own storage after each change (never sent anywhere), offered for restore on the next visit, and discardable at any time. If browser storage is unavailable, the page shall warn before it is closed with unsaved changes.
 
-## 13. Command-Line Interface
+## 13. Codeplug Editor
+
+* R-EDIT-01: The editor shall have tabs for channels, zones, scan lists, talkgroups, talkgroup lists (RX group lists), config (radio IDs and codeplug information: source, files, encodings, preserved driver-specific data read-only), and problems. Each tab shall show its item count and number of problems.
+* R-EDIT-02: Edits shall be typed commands applied by the core to the working copy; the front-end shall not modify the codeplug itself. Entered values shall be parsed by the core into the model's validated types; a value that does not parse shall be rejected with a message and change nothing.
+* R-EDIT-03: Quick edit: any field of any item shall be editable in place in a table, with the keyboard alone (move between cells, start, commit, cancel). Fields that do not apply to an item (e.g., color code on an FM channel) shall not be editable. Each item shall also have a form with all its fields, usable at phone width.
+* R-EDIT-04: The user shall be able to add, duplicate, and delete items. Duplicates shall be inserted after their originals with new IDs and unique names, optionally joining the same zones and lists. Deleting shall remove every reference to the deleted items and report each.
+* R-EDIT-05: Bulk edit: the user shall be able to select items (single, range, all) and set a field on all of them in one step. Items the field does not apply to shall be skipped and reported.
+* R-EDIT-06: Sort and organize: the user shall be able to sort the table by any column without changing the codeplug, make a sorted view the codeplug order, move selected items (drag, keyboard, to a position), filter the table by text and mode, edit the members of zones, scan lists, and talkgroup lists (add, remove, reorder), and add selected channels or talkgroups to a zone or list.
+* R-EDIT-07: Every edit shall be undoable and redoable; a bulk operation shall be one step; at least 50 steps shall be kept.
+* R-EDIT-08: The working copy shall be validated after every edit (R-VAL-01, R-VAL-02), and, when the user chooses a target driver, against its limits (R-VAL-03). Problems shall be marked on the affected items and fields and listed in the problems tab, each leading to its item.
+* R-EDIT-09: An edit shall change only the fields the user targeted. Every side effect (references removed, values dropped by a mode change, driver-specific data cleared, items skipped) shall be reported as a diagnostic with before and after values, with the option to undo.
+* R-EDIT-10: The editor shall stay responsive with 4000 channels: an edit should be reflected within 100 ms on a mid-range laptop, and scrolling shall stay smooth.
+
+## 14. Command-Line Interface
 
 * R-CLI-01: Subcommands: `models` (list drivers and capabilities), `parse` (CPS package → shared format), `generate` (shared format → CPS package), `convert` (CPS package → CPS package), `validate`, and `merge`.
 * R-CLI-02: Global options shall include `--bandplan`, `--encoding`, `--format`, `--diagnostics human|json`, `--deny-warnings`, `--quiet`, `--verbose` (repeatable), and `--color`.
 * R-CLI-03: Diagnostics and logs shall go to stderr; stdout shall carry only codeplug data or machine-readable diagnostics.
 * R-CLI-04: Exit codes: 0 success, 1 completed with errors (or warnings with `--deny-warnings`), 2 usage error, 70 internal error.
 
-## 14. Filtering and Merging
+## 15. Filtering and Merging
 
-* R-FILT-01: The core shall provide a typed, serializable selection model (criteria such as item kind, position range, name pattern, mode, band, and zone membership, combined with AND/OR) that selects channels, zones, scan lists, talkgroups, and talkgroup lists by ID. It is designed to be driven by the web UI; there is no text filter syntax. Removing items through a selection shall report the references it breaks (R-CONV-06). Filtering and bulk-editing UI is tracked in BACKLOG.md.
+* R-FILT-01: The core shall provide a typed, serializable selection model (criteria such as item kind, position range, name pattern, mode, band, and zone membership, combined with AND/OR) that selects channels, zones, scan lists, talkgroups, and talkgroup lists by ID. It is designed to be driven by the web UI; there is no text filter syntax. Removing items through a selection shall report the references it breaks (R-CONV-06). The editor's explicit selection and bulk edit come first (R-EDIT-05); selecting by criteria in the editor is tracked in BACKLOG.md.
 * R-MERGE-01: Merging shall combine codeplugs in order; an item whose name already exists shall be skipped (first wins) and reported. The result shall be written to stdout or a given path.
 
-## 15. Testing and Documentation
+## 16. Testing and Documentation
 
 * R-TEST-01: Each driver shall have at least one fixture: a real CPS export, the native CPS file it came from, and the CPS version recorded. Fixtures shall not be edited.
-* R-TEST-02: Automated tests shall cover: parsing every fixture (model and diagnostics snapshots), same-driver round trips (R-DRV-04), cross-driver round trips, value codecs (property tests), encodings, malformed input (no panics), and the wasm bindings. Tests shall not depend on the working directory.
+* R-TEST-02: Automated tests shall cover: parsing every fixture (model and diagnostics snapshots), same-driver round trips (R-DRV-04), cross-driver round trips, value codecs (property tests), encodings, malformed input (no panics), edit commands (including random command sequences: no panics, every reference still resolves), and the wasm bindings. Tests shall not depend on the working directory.
 * R-TEST-03: Until the legacy implementation is removed, driver output shall be compared against it, with intended differences listed in the tests.
 * R-TEST-04: CI shall run formatting, lints (warnings as errors), tests, the wasm build, and the web build on every push.
-* R-DOC-01: `README.md` shall cover what plungle does, the web page link, CLI installation and usage, and the driver table with status. `docs/` shall cover the shared format, the bandplan format, filter syntax, diagnostic codes, and each driver. `DEVELOPMENT.md` shall cover layout, prerequisites, and commands.
+* R-DOC-01: `README.md` shall cover what plungle does, the web page link, CLI installation and usage, and the driver table with status. `docs/` shall cover the shared format, the bandplan format, the codeplug editor (workflows and keyboard shortcuts), diagnostic codes, and each driver. `DEVELOPMENT.md` shall cover layout, prerequisites, and commands.

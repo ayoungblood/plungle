@@ -1,15 +1,17 @@
 // Runs the wasm module off the main thread so large codeplugs don't freeze the page.
 // The module is loaded lazily on the first request and cached by the browser.
 import init, {
+  EditorSession,
+  SessionResult,
   Upload,
   check_bandplan,
   default_bandplan,
-  export_codeplug,
   formats,
   version,
 } from "./pkg/plungle_wasm.js";
+import type { EditorUpdate } from "./editor-types";
 import type { Calls, Op, Request, Response } from "./protocol";
-import type { DriverInfo } from "./types";
+import type { DriverInfo, ExportResponse } from "./types";
 
 // A Rust panic is written to console.error by the panic hook just before the wasm instance
 // traps. Remember the last few messages so the bug report can include the panic text.
@@ -27,8 +29,35 @@ function loadWasm(): Promise<unknown> {
   return ready;
 }
 
-/** Thrown for problems reading the user's files (not bugs in plungle). */
+/** Thrown for problems reading the user's files or misuse of the protocol (not bugs in plungle). */
 class InputError extends Error {}
+
+// The working copy lives here, in wasm memory, as one editing session. It is lost if the wasm
+// traps (the engine then restarts this worker and tells the page).
+let session: EditorSession | null = null;
+
+function replaceSession(next: EditorSession): void {
+  session?.free();
+  session = next;
+}
+
+function current(): EditorSession {
+  if (!session) throw new InputError("There is no codeplug open. Open or import a codeplug first.");
+  return session;
+}
+
+/** Takes the session out of an open/import result (freeing the result) and installs it. */
+function install(result: SessionResult): EditorUpdate | null {
+  try {
+    const next = result.take_session();
+    if (!next) return null;
+    replaceSession(next);
+    // The first update carries every row.
+    return JSON.parse(next.update()) as EditorUpdate;
+  } finally {
+    result.free();
+  }
+}
 
 type Handlers = { [K in Op]: (args: Calls[K]["args"]) => Promise<Calls[K]["result"]> | Calls[K]["result"] };
 
@@ -47,16 +76,44 @@ const handlers: Handlers = {
         }
         upload.add_file(name, bytes);
       }
-      return JSON.parse(upload.import(JSON.stringify(options), bandplan));
+      const result = upload.import(JSON.stringify(options), bandplan);
+      const response = JSON.parse(result.meta());
+      return { ...response, update: install(result) };
     } finally {
       upload.free();
     }
   },
 
-  export({ codeplug, target }) {
-    const result = export_codeplug(JSON.stringify(codeplug), target);
+  newEmpty({ bandplan }) {
+    const result = EditorSession.new_empty(bandplan);
+    const { diagnostics } = JSON.parse(result.meta());
+    return { diagnostics, update: install(result) };
+  },
+
+  openJson({ text, bandplan }) {
+    const result = EditorSession.open_json(text, bandplan);
+    const { diagnostics } = JSON.parse(result.meta());
+    return { diagnostics, update: install(result) };
+  },
+
+  fields: () => JSON.parse(current().fields()),
+  apply: ({ edit }) => JSON.parse(current().apply(JSON.stringify(edit))),
+  undo: () => JSON.parse(current().undo()),
+  redo: () => JSON.parse(current().redo()),
+  sortedIds: ({ kind, field, descending }) => JSON.parse(current().sorted_ids(kind, field, descending)),
+  setCheckTarget: ({ target }) => JSON.parse(current().set_check_target(target ?? "")),
+  setBandplan: ({ bandplan }) => JSON.parse(current().set_bandplan(bandplan)),
+
+  saveJson() {
+    const text = current().save_json();
+    if (!text) throw new InputError("The codeplug could not be saved as JSON.");
+    return text;
+  },
+
+  export({ target }) {
+    const result = current().export(target);
     try {
-      return { ...JSON.parse(result.meta()), bytes: result.bytes() };
+      return { ...JSON.parse(result.meta()), bytes: result.bytes() } as ExportResponse;
     } finally {
       result.free();
     }

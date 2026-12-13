@@ -52,6 +52,10 @@ plungle --version
 
 ## 2. Usage
 
+### 2.0 Web app
+
+plungle-web runs entirely in your browser: open the page, load a CPS export (folder, files, or zip) or a plungle JSON file, and edit the codeplug in a spreadsheet-like editor. You can check it against a radio's limits and export it for another CPS. Your files are never uploaded. See [the editor guide](docs/editor.md).
+
 Parse a codeplug export from Radio A into an intermediary format
 ```
 plungle parse <radio-a> <csv-export-dir> codeplug.json
@@ -88,7 +92,7 @@ plungle generate anytone_x78 codeplug.json output
 
 ## 3. Documentation
 
-Complete documentation is not yet written.
+See [docs/index.md](docs/index.md). The [codeplug editor guide](docs/editor.md) covers the web app, and [docs/radios.md](docs/radios.md) covers each supported radio.
 
 ## 4. Status/Issues
 

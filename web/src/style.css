@@ -21,6 +21,7 @@
   --notice-bg: #fff4dc;
   --radius: 6px;
   --gutter: 16px;
+  --page-width: 80rem;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   line-height: 1.5;
 }
@@ -70,7 +71,7 @@ main,
 .site-footer,
 .crash {
   width: 100%;
-  max-width: 62rem;
+  max-width: var(--page-width);
   margin: 0 auto;
   padding-left: var(--gutter);
   padding-right: var(--gutter);
@@ -185,7 +186,7 @@ code {
   align-items: center;
   gap: 0.5rem;
   width: 100%;
-  max-width: 62rem;
+  max-width: var(--page-width);
   margin: 0 auto;
   padding: 0 var(--gutter);
 }
@@ -203,22 +204,14 @@ fieldset.controls {
   min-width: 0;
 }
 
-/* Steps */
-.step,
+/* Top area (Load / Export) and settings */
+.top-area,
 .settings {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 0.25rem var(--gutter) var(--gutter);
   margin: 1rem 0;
-}
-.step-number {
-  display: inline-block;
-  min-width: 1.6em;
-  text-align: center;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-text);
 }
 
 /* Controls */
@@ -342,15 +335,7 @@ input[type="checkbox"] {
   padding-left: 1.5rem;
 }
 
-/* Review */
-.counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  list-style: none;
-  padding: 0;
-  margin: 0.5rem 0;
-}
+/* Tables and collapsible sections */
 details {
   margin: 0.5rem 0;
 }
@@ -473,7 +458,7 @@ fieldset.severity-filter legend {
   color: var(--muted);
 }
 
-/* Convert */
+/* Export */
 .download-area {
   border-top: 1px solid var(--border);
   margin-top: 1rem;
@@ -505,5 +490,678 @@ fieldset.severity-filter legend {
   * {
     scroll-behavior: auto !important;
     transition: none !important;
+  }
+}
+
+/* ==== Grid (web/src/grid/) ====
+   A virtualized, editable table. Rows are absolutely positioned inside .grid-body; the header and
+   the first columns are sticky. Cells inherit their row's background so sticky cells stay opaque. */
+
+.grid {
+  --grid-selected: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  --grid-na: color-mix(in srgb, var(--muted) 12%, var(--surface));
+  --grid-name-left: calc(var(--grid-sel-w) + var(--grid-pos-w));
+  display: flex;
+  flex-direction: column;
+  height: var(--grid-height, 70vh);
+  min-height: 12rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.9rem;
+}
+.grid-scroll {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  user-select: none;
+}
+.grid-header {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  width: var(--grid-width);
+  height: var(--grid-row-h);
+  background: var(--surface);
+  border-bottom: 2px solid var(--border);
+}
+.grid-body {
+  position: relative;
+  width: var(--grid-width);
+}
+.grid-row {
+  position: absolute;
+  left: 0;
+  display: flex;
+  width: var(--grid-width);
+  height: var(--grid-row-h);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.grid-row-selected {
+  background: var(--grid-selected);
+}
+.grid-row-editing {
+  z-index: 6; /* so the editor's error message overlaps the rows below */
+}
+.grid-row-dragging {
+  opacity: 0.45;
+}
+.grid-drop-line {
+  position: absolute;
+  left: 0;
+  width: var(--grid-width);
+  height: 0;
+  margin-top: -2px;
+  border-top: 4px solid var(--accent);
+  z-index: 7;
+  pointer-events: none;
+}
+
+.grid-cell {
+  position: relative;
+  flex: none;
+  height: 100%;
+  padding: 0 0.5rem;
+  line-height: calc(var(--grid-row-h) - 1px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1px solid var(--border);
+  background: inherit;
+}
+/* The current cell: a quiet frame for mouse users, a strong outline when focus is visible. */
+.grid-cell[tabindex="0"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.grid-cell:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.grid-hcell {
+  font-weight: 600;
+  cursor: pointer;
+}
+.grid-hcell[aria-sort="ascending"]::after {
+  content: " \25B2";
+  font-size: 0.7em;
+}
+.grid-hcell[aria-sort="descending"]::after {
+  content: " \25BC";
+  font-size: 0.7em;
+}
+
+/* Sticky columns: the name always; the checkbox and # too, except on phones where the name
+   column needs the room. (grid.ts reveal() mirrors this breakpoint.) */
+.grid-name {
+  position: sticky;
+  left: var(--grid-name-left);
+  z-index: 2;
+}
+.grid-lead {
+  z-index: 2;
+}
+.grid-sel {
+  left: 0;
+}
+.grid-pos {
+  left: var(--grid-sel-w);
+}
+@media (min-width: 601px) {
+  .grid-lead {
+    position: sticky;
+  }
+}
+@media (max-width: 600px) {
+  .grid {
+    --grid-name-left: 0px;
+  }
+}
+
+.grid-sel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.grid-pos {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.25rem;
+  color: var(--muted);
+}
+.grid[data-reorder] .grid-pos {
+  cursor: grab;
+  touch-action: none; /* lets a touch drag move the row instead of scrolling the page */
+}
+.grid-num {
+  flex: 1;
+  text-align: right;
+}
+.grid .grid-open {
+  min-height: 0;
+  padding: 0 0.3rem;
+  line-height: 1.4;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.grid-cell-na {
+  background: var(--grid-na);
+  color: var(--muted);
+}
+.grid-cell-ro {
+  color: var(--muted);
+}
+.grid-check {
+  font-size: 1.15rem;
+}
+
+/* Problems: a tinted cell, a left bar, and a shape (not color alone). */
+.grid-problem-error {
+  background: var(--error-bg);
+  box-shadow: inset 3px 0 0 var(--error);
+}
+.grid-problem-warning {
+  background: var(--warning-bg);
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+.grid-problem-info {
+  background: var(--info-bg);
+  box-shadow: inset 3px 0 0 var(--info);
+}
+.grid-flag {
+  margin-right: 0.3rem;
+  font-size: 0.75em;
+}
+.grid-flag-error {
+  color: var(--error);
+}
+.grid-flag-warning {
+  color: var(--warning);
+}
+.grid-flag-info {
+  color: var(--info);
+}
+
+/* Cell editor and the core's message under it. */
+.grid-cell-editing {
+  overflow: visible;
+  padding: 0;
+}
+.grid .grid-editor {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 0.4rem;
+  border: 2px solid var(--accent);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  user-select: text;
+}
+.grid .grid-editor[aria-invalid="true"] {
+  border-color: var(--error);
+}
+.grid-error-msg {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 6;
+  width: max-content;
+  min-width: 100%;
+  max-width: 22rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--error);
+  border-radius: var(--radius);
+  background: var(--error-bg);
+  color: var(--error);
+  line-height: 1.3;
+  white-space: normal;
+}
+
+
+/* ==== Page structure: top area, editor toolbar, editor tabs ==== */
+
+.top-area {
+  padding: 0 var(--gutter);
+}
+.top-panel {
+  padding: 0.5rem 0 var(--gutter);
+}
+
+/* Tabs (top area and editor). Wide tab lists scroll sideways instead of wrapping. */
+.tab-list {
+  /* Contains the visually-hidden badge text, which is absolutely positioned and would otherwise
+     extend the page's width at the far end of a scrolled tab list. */
+  position: relative;
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  border-bottom: 2px solid var(--border);
+  margin-top: 0.5rem;
+  scrollbar-width: thin;
+}
+.tab-list .tab {
+  flex: none;
+  min-height: 2.5rem;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: transparent;
+  color: var(--text);
+  white-space: nowrap;
+  gap: 0.25rem;
+}
+.tab-list .tab[aria-selected="true"] {
+  background: var(--surface);
+  border-color: var(--border);
+  border-bottom: 2px solid var(--surface);
+  margin-bottom: -2px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.tab-list .tab:not([aria-selected="true"]):hover:not(:disabled) {
+  background: var(--info-bg);
+}
+.tab-count {
+  color: var(--muted);
+  font-weight: normal;
+}
+.tab-badge {
+  padding: 0 0.45rem;
+  font-size: 0.8rem;
+}
+
+.restore-offer {
+  background: var(--info-bg);
+  border-left: 4px solid var(--info);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 0.25rem var(--gutter);
+  margin: 0.5rem 0;
+}
+.new-label {
+  align-self: center;
+}
+
+.editor-area {
+  margin: 1rem 0;
+}
+.editor-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.35rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.toolbar-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.toolbar-target select {
+  width: auto;
+  max-width: 14rem;
+}
+.toolbar-label {
+  margin: 0;
+  font-weight: normal;
+}
+.toolbar-info {
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+.toolbar-source {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.toolbar-unsaved.is-unsaved {
+  color: var(--warning);
+  font-weight: 600;
+}
+.editor-toolbar button {
+  min-height: 2.1rem;
+  padding: 0.25rem 0.7rem;
+}
+
+.edit-notice {
+  margin: 0.5rem 0 0;
+  padding: 0.25rem var(--gutter) 0.25rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+}
+.edit-notice.sev-warning {
+  background: var(--warning-bg);
+  border-color: var(--warning);
+}
+.edit-notice.sev-info {
+  background: var(--info-bg);
+  border-color: var(--info);
+}
+.edit-notice.sev-error {
+  background: var(--error-bg);
+  border-color: var(--error);
+}
+.edit-notice ul {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+.editor {
+  --grid-height: max(20rem, calc(100vh - 14rem));
+}
+.tab-panel {
+  padding-top: 0.5rem;
+}
+.kind-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--info-bg);
+  border-radius: var(--radius);
+}
+.kind-banner button {
+  min-height: 2rem;
+  padding: 0.15rem 0.6rem;
+}
+.kind-body {
+  display: flex;
+  gap: var(--gutter);
+  align-items: flex-start;
+}
+.kind-body > .grid {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.config-tab .grid {
+  --grid-height: 18rem;
+}
+.diag-show {
+  min-height: 1.8rem;
+  padding: 0.1rem 0.6rem;
+  margin: 0.25rem 0;
+}
+
+@media (max-width: 600px) {
+  .editor {
+    --grid-height: max(18rem, calc(100vh - 16rem));
+  }
+  .toolbar-info {
+    margin-left: 0;
+  }
+}
+
+/* ==== Editor tools: per-tab toolbar, filter, dialogs, item form, member editor ==== */
+
+.kind-toolbar {
+  margin: 0 0 0.5rem;
+}
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin: 0.25rem 0;
+}
+.kind-toolbar button {
+  min-height: 2.1rem;
+  padding: 0.2rem 0.7rem;
+}
+.copy-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+.copy-option label {
+  font-weight: normal;
+  margin: 0;
+}
+.selection-count {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.move-wrapper {
+  position: relative;
+  display: inline-block;
+}
+.move-menu {
+  position: absolute;
+  z-index: 30;
+  top: 100%;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 10rem;
+  padding: 0.35rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+}
+.kind-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+.kind-filter input[type="search"] {
+  width: 14rem;
+  max-width: 100%;
+  padding: 0.25rem 0.5rem;
+}
+.filter-chips {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.chip[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.filter-summary {
+  white-space: nowrap;
+}
+
+/* Inputs of the forms (the grid's cell editors have their own look). */
+.field-control {
+  font: inherit;
+  width: 100%;
+  max-width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+}
+.field-control[aria-invalid="true"] {
+  border-color: var(--error);
+  outline: 2px solid var(--error);
+}
+.field-hint {
+  font-size: 0.85rem;
+  margin-top: 0.15rem;
+}
+.field-error,
+.dialog-error {
+  color: var(--error);
+  font-weight: 600;
+  margin: 0.25rem 0;
+}
+.dialog-error {
+  padding: 0.35rem 0.6rem;
+  background: var(--error-bg);
+  border-radius: var(--radius);
+}
+.form-fields.two-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0 var(--gutter);
+}
+
+/* Modal dialogs (Add, Edit selected, Add to zone, Move) */
+.dialog {
+  width: min(46rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 0.25rem var(--gutter) var(--gutter);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.dialog h2 {
+  margin-top: 0.75rem;
+}
+
+/* Side column: item form and member editor */
+.kind-side {
+  flex: 0 0 24rem;
+  min-width: 0;
+  max-height: var(--grid-height);
+  overflow-y: auto;
+}
+.item-panel {
+  position: static;
+  display: none;
+  width: 100%;
+  max-width: none;
+  margin: 0 0 var(--gutter);
+  padding: 0 var(--gutter) var(--gutter);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.item-panel[open] {
+  display: block;
+}
+.item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+}
+.item-head h3 {
+  overflow-wrap: anywhere;
+}
+.item-head button {
+  min-height: 2.1rem;
+  padding: 0.2rem 0.7rem;
+}
+.field-label {
+  display: block;
+  font-weight: 600;
+}
+.derived-value {
+  overflow-wrap: anywhere;
+}
+.item-problems ul {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+.item-problems li.sev-error {
+  color: var(--error);
+}
+.item-problems li.sev-warning {
+  color: var(--warning);
+}
+
+.members {
+  padding: 0 var(--gutter) var(--gutter);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.member-list {
+  margin: 0.25rem 0;
+  padding: 0;
+  list-style: none;
+}
+.member-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  padding: 0.15rem 0;
+}
+.member-position {
+  flex: none;
+  min-width: 2.25em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.member-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.member-buttons {
+  display: inline-flex;
+  flex: none;
+  gap: 0.25rem;
+}
+.member-buttons button {
+  min-height: 1.8rem;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.85rem;
+}
+.pick-list {
+  list-style: none;
+  margin: 0.25rem 0;
+  padding: 0;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.pick-list li {
+  padding: 0.2rem 0.5rem;
+}
+
+@media (max-width: 600px) {
+  .kind-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .kind-side {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+  }
+  .kind-filter input[type="search"] {
+    width: 100%;
+  }
+  .item-panel:modal {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    overflow-y: auto;
   }
 }

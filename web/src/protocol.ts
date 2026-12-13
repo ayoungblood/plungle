@@ -1,7 +1,8 @@
 // Messages between the page and the wasm worker.
+import type { Edit, EditorUpdate, FieldInfo, ItemKind } from "./editor-types";
 import type {
   BandplanCheck,
-  Codeplug,
+  Diagnostic,
   DriverInfo,
   ExportResponse,
   ImportOptions,
@@ -14,17 +15,52 @@ export interface NamedFile {
   file: File;
 }
 
-/** Everything the worker can be asked to do, with the result type of each. */
+/** An import result plus the new working copy's first view (null when nothing could be read). */
+export type ImportResult = ImportResponse & { update: EditorUpdate | null };
+
+/** Result of opening a codeplug that was not imported (new, or restored from saved JSON). */
+export interface OpenResult {
+  diagnostics: Diagnostic[];
+  /** Null when it could not be opened (see `diagnostics`); the previous working copy stays. */
+  update: EditorUpdate | null;
+}
+
+/**
+ * Everything the worker can be asked to do, with the result type of each. The working copy lives
+ * in the worker (one editing session); `import`, `newEmpty`, and `openJson` replace it when they
+ * succeed, and the other session calls fail with an `InputReadError` while there is none. Calls
+ * that can change the copy return an `EditorUpdate`: the changed rows, the validation, and undo
+ * state.
+ */
 export interface Calls {
   init: { args: Record<string, never>; result: { version: string; formats: DriverInfo[] } };
   import: {
     args: { files: NamedFile[]; options: ImportOptions; bandplan: string };
-    result: ImportResponse;
+    result: ImportResult;
   };
-  export: {
-    args: { codeplug: Codeplug; target: string };
-    result: ExportResponse;
+  /** An empty codeplug. `bandplan` is bandplan JSON text, or "" for the built-in one. */
+  newEmpty: { args: { bandplan: string }; result: OpenResult };
+  /** Opens plungle JSON text (an autosaved or saved copy). */
+  openJson: { args: { text: string; bandplan: string }; result: OpenResult };
+  /** The columns of every kind of item. */
+  fields: { args: Record<string, never>; result: Record<ItemKind, FieldInfo[]> };
+  /** `applied` in the result says what the command did, or why it was refused. */
+  apply: { args: { edit: Edit }; result: EditorUpdate };
+  undo: { args: Record<string, never>; result: EditorUpdate };
+  redo: { args: Record<string, never>; result: EditorUpdate };
+  /** Ids of a kind ordered by a field's typed value. */
+  sortedIds: {
+    args: { kind: ItemKind; field: string; descending: boolean };
+    result: string[];
   };
+  /** Check against a radio format's limits (a driver id), or null for none. `applied.ok` is false if unknown. */
+  setCheckTarget: { args: { target: string | null }; result: EditorUpdate };
+  /** Bandplan JSON text, or "" for the built-in one. A plan with errors is refused (`applied.ok` false). */
+  setBandplan: { args: { bandplan: string }; result: EditorUpdate };
+  /** The working copy as plungle JSON text (for Save and autosave). */
+  saveJson: { args: Record<string, never>; result: string };
+  /** Converts the working copy; the codeplug never leaves the worker. */
+  export: { args: { target: string }; result: ExportResponse };
   checkBandplanText: { args: { text: string }; result: BandplanCheck };
   defaultBandplan: { args: Record<string, never>; result: string };
 }

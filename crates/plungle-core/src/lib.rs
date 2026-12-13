@@ -8,6 +8,7 @@ pub mod archive;
 pub mod bandplan;
 pub mod diagnostics;
 pub mod drivers;
+pub mod edit;
 pub mod json;
 pub mod model;
 pub mod ops;

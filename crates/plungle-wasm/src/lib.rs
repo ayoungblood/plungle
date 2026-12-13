@@ -6,16 +6,24 @@
 //! page handles by restarting the worker.)
 //!
 //! Functions return JSON as a `String` instead of JS objects so the bindings need no extra
-//! dependencies; the TypeScript side parses it (see `web/src/types.ts` for the shapes).
+//! dependencies; the TypeScript side parses it (see `web/src/types.ts` and
+//! `web/src/editor-types.ts` for the shapes).
+//!
+//! The codeplug lives in an [`EditorSession`] inside the module (see `editor.rs`); an import
+//! produces one, and export, save, and every edit work on it.
+
+mod editor;
 
 use plungle_core::bandplan::Bandplan;
 use plungle_core::diagnostics::{Code, Diagnostic, Diagnostics, Fatal};
 use plungle_core::drivers::{self, DriverInfo};
-use plungle_core::model::Codeplug;
-use plungle_core::ops::{self, DetectionResult, ImportOptions, Imported, Output, PLUNGLE_JSON};
+use plungle_core::model::{Codeplug, Counts};
+use plungle_core::ops::{self, DetectionResult, ImportOptions, Output, PLUNGLE_JSON};
 use plungle_core::text::TextEncoding;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
+
+pub use editor::{EditorSession, SessionResult};
 
 /// Runs once when the module is instantiated: send Rust panic messages to `console.error`
 /// (the worker captures them for the bug report). Not needed natively, where panics print.
@@ -115,12 +123,12 @@ struct FileEntry {
     size: usize,
 }
 
-/// What a successful import returns.
+/// What a successful import returns (the codeplug itself stays in the [`EditorSession`]).
 #[derive(Serialize)]
 struct ImportValue {
-    /// `codeplug`, `format`, and `counts`.
-    #[serde(flatten)]
-    imported: Imported,
+    /// The format that was read (driver id or `plungle_json`).
+    format: String,
+    counts: Counts,
     /// The files of the package after unzipping and prefix stripping.
     files: Vec<FileEntry>,
     /// The bandplan the codeplug was validated against.
@@ -161,9 +169,11 @@ impl Upload {
         self.files.push((path, bytes.to_vec()));
     }
 
-    /// Unpacks, detects, reads, and validates the files. Returns an `ImportResponse` as JSON.
-    pub fn import(&self, options_json: &str, bandplan_json: &str) -> String {
-        to_json(&run_import(&self.files, options_json, bandplan_json))
+    /// Unpacks, detects, reads, and validates the files. `meta()` of the result is an
+    /// `ImportResponse` as JSON; `take_session()` is the codeplug to edit (none if it failed).
+    pub fn import(&self, options_json: &str, bandplan_json: &str) -> SessionResult {
+        let (response, session) = run_import(&self.files, options_json, bandplan_json);
+        SessionResult::new(to_json(&response), session)
     }
 }
 
@@ -171,22 +181,27 @@ fn run_import(
     files: &[(String, Vec<u8>)],
     options_json: &str,
     bandplan_json: &str,
-) -> ImportResponse {
+) -> (ImportResponse, Option<EditorSession>) {
     let mut diags = Diagnostics::new();
     let mut detected = Vec::new();
-    let value = import_inner(
+    let result = import_inner(
         files,
         options_json,
         bandplan_json,
         &mut diags,
         &mut detected,
     );
-    // A fatal problem is already in `diags`; `value` is just None then.
-    ImportResponse {
-        value: value.ok(),
+    // A fatal problem is already in `diags`; there is just no value and no session then.
+    let (value, session) = match result {
+        Ok((value, session)) => (Some(value), Some(session)),
+        Err(()) => (None, None),
+    };
+    let response = ImportResponse {
+        value,
         diagnostics: diags,
         detected,
-    }
+    };
+    (response, session)
 }
 
 fn import_inner(
@@ -195,7 +210,7 @@ fn import_inner(
     bandplan_json: &str,
     diags: &mut Diagnostics,
     detected: &mut Vec<DetectionResult>,
-) -> Result<ImportValue, ()> {
+) -> Result<(ImportValue, EditorSession), ()> {
     // Each step's fatal diagnostic is recorded in `diags`; later steps are skipped.
     let record = |diags: &mut Diagnostics, fatal: Fatal| diags.push(*fatal.0);
 
@@ -212,8 +227,9 @@ fn import_inner(
     diags.extend(outcome.diagnostics);
     let imported = outcome.value.ok_or(())?;
 
-    Ok(ImportValue {
-        imported,
+    let value = ImportValue {
+        format: imported.format,
+        counts: imported.counts,
         files: package
             .iter()
             .map(|f| FileEntry {
@@ -225,7 +241,8 @@ fn import_inner(
             name: bandplan.name.clone(),
             description: bandplan.description.clone(),
         },
-    })
+    };
+    Ok((value, EditorSession::new(imported.codeplug, bandplan)))
 }
 
 fn parse_import_options(options_json: &str) -> Result<ImportOptions, Fatal> {
@@ -265,7 +282,7 @@ struct ExportMeta {
     diagnostics: Diagnostics,
 }
 
-/// Result of [`export_codeplug`]: metadata as JSON plus the file's bytes.
+/// Result of `EditorSession::export`: metadata as JSON plus the file's bytes.
 #[wasm_bindgen]
 pub struct ExportResult {
     meta: String,
@@ -285,13 +302,13 @@ impl ExportResult {
     }
 }
 
-/// Writes the codeplug (plungle JSON text) in the format `target` (a driver id or
-/// `plungle_json`). Multi-file results are always returned as one zip (REQUIREMENTS R-PKG-03).
-/// The page must ask for confirmation before saving a result whose diagnostics contain errors.
-#[wasm_bindgen]
-pub fn export_codeplug(codeplug_json: &str, target: &str) -> ExportResult {
+/// Writes a codeplug in the format `target` (a driver id or `plungle_json`); called by
+/// `EditorSession::export`. Multi-file results are always returned as one zip (REQUIREMENTS
+/// R-PKG-03). The page must ask for confirmation before saving a result whose diagnostics
+/// contain errors.
+pub(crate) fn export_codeplug(codeplug: &Codeplug, target: &str) -> ExportResult {
     let mut diags = Diagnostics::new();
-    let output = export_inner(codeplug_json, target, &mut diags);
+    let output = export_inner(codeplug, target, &mut diags);
     // On failure the reason is already in `diags`.
     let (name, is_zip, bytes) = match output {
         Ok((name, is_zip, bytes)) => (Some(name), is_zip, bytes),
@@ -310,19 +327,13 @@ pub fn export_codeplug(codeplug_json: &str, target: &str) -> ExportResult {
 /// Returns (file name, is_zip, bytes). `Err(())` means nothing was produced and the reason has
 /// been added to `diags`.
 fn export_inner(
-    codeplug_json: &str,
+    codeplug: &Codeplug,
     target: &str,
     diags: &mut Diagnostics,
 ) -> Result<(String, bool, Vec<u8>), ()> {
     let record = |diags: &mut Diagnostics, fatal: Fatal| diags.push(*fatal.0);
 
-    let codeplug: Codeplug = serde_json::from_str(codeplug_json).map_err(|e| {
-        record(
-            diags,
-            internal(format!("the page passed an unreadable codeplug: {e}")),
-        )
-    })?;
-    let outcome = ops::export(&codeplug, target);
+    let outcome = ops::export(codeplug, target);
     diags.extend(outcome.diagnostics);
     match outcome.value.ok_or(())? {
         Output::File { name, bytes } => Ok((name, false, bytes)),
@@ -410,18 +421,29 @@ mod tests {
         assert_eq!(list[0]["can_generate"], true);
     }
 
-    #[test]
-    fn json_import_then_export_round_trips() {
+    /// Imports the sample codeplug and returns its meta and session.
+    fn open_sample() -> (Value, EditorSession) {
         let mut upload = Upload::new();
         upload.add_file("my plan.json".into(), sample_codeplug_json().as_bytes());
-        let response = parse(&upload.import("", ""));
+        let mut result = upload.import("", "");
+        let session = result.take_session().expect("import should give a session");
+        assert!(result.take_session().is_none(), "the session is taken once");
+        (parse(&result.meta()), session)
+    }
+
+    #[test]
+    fn json_import_then_export_round_trips() {
+        let (response, session) = open_sample();
         assert_eq!(response["value"]["format"], "plungle_json");
         assert_eq!(response["value"]["counts"]["channels"], 1);
         assert_eq!(response["value"]["files"][0]["path"], "my plan.json");
+        assert!(
+            response["value"]["codeplug"].is_null(),
+            "the body stays in wasm"
+        );
         assert_eq!(response["detected"][0]["driver"], "plungle_json");
 
-        let codeplug = response["value"]["codeplug"].to_string();
-        let out = export_codeplug(&codeplug, "plungle_json");
+        let out = session.export("plungle_json");
         let meta = parse(&out.meta());
         assert_eq!(meta["is_zip"], false);
         assert_eq!(meta["name"], "codeplug.json");
@@ -433,14 +455,16 @@ mod tests {
     fn garbage_gives_diagnostics_not_a_throw() {
         let mut upload = Upload::new();
         upload.add_file("junk.bin".into(), &[0, 159, 146, 150, 1, 2, 3]);
-        let response = parse(&upload.import("", ""));
+        let mut result = upload.import("", "");
+        let response = parse(&result.meta());
         assert!(response["value"].is_null());
+        assert!(result.take_session().is_none());
         assert!(!response["diagnostics"].as_array().unwrap().is_empty());
     }
 
     #[test]
     fn empty_upload_is_an_error_diagnostic() {
-        let response = parse(&Upload::new().import("", ""));
+        let response = parse(&Upload::new().import("", "").meta());
         assert_eq!(response["diagnostics"][0]["severity"], "error");
     }
 
@@ -448,18 +472,125 @@ mod tests {
     fn bad_options_and_unknown_targets_are_reported() {
         let mut upload = Upload::new();
         upload.add_file("a.json".into(), sample_codeplug_json().as_bytes());
-        let response = parse(&upload.import(r#"{"encoding": "klingon"}"#, ""));
+        let response = parse(&upload.import(r#"{"encoding": "klingon"}"#, "").meta());
         assert_eq!(response["diagnostics"][0]["code"], "T0005");
-        let response = parse(&upload.import("not json", ""));
+        let response = parse(&upload.import("not json", "").meta());
         assert_eq!(response["diagnostics"][0]["code"], "I0001");
 
-        let out = export_codeplug(&sample_codeplug_json(), "no_such_driver");
+        let (_, session) = open_sample();
+        let out = session.export("no_such_driver");
         let meta = parse(&out.meta());
         assert!(meta["name"].is_null());
         assert_eq!(meta["diagnostics"][0]["code"], "P0007");
         assert!(out.bytes().is_empty());
-        let out = export_codeplug("{", "plungle_json");
-        assert_eq!(parse(&out.meta())["diagnostics"][0]["code"], "I0001");
+    }
+
+    #[test]
+    fn editing_updates_the_view_and_undo_redo_work() {
+        let (_, mut session) = open_sample();
+        // The first update returns everything.
+        let first = parse(&session.update());
+        assert_eq!(
+            first["delta"]["kinds"]["channel"]["rows"][0]["id"],
+            "simplex"
+        );
+        assert!(first["applied"].is_null());
+        assert_eq!(first["can_undo"], false);
+
+        let set =
+            r#"{"op":"set","kind":"channel","ids":["simplex"],"field":"name","value":"Calling"}"#;
+        let update = parse(&session.apply(set));
+        assert_eq!(update["applied"]["ok"], true);
+        assert_eq!(
+            update["delta"]["kinds"]["channel"]["rows"][0]["cells"]["name"],
+            "Calling"
+        );
+        assert_eq!(update["can_undo"], true);
+
+        let dup =
+            r#"{"op":"duplicate","kind":"channel","ids":["simplex"],"with_membership":false}"#;
+        let update = parse(&session.apply(dup));
+        assert_eq!(update["applied"]["created"].as_array().unwrap().len(), 1);
+        assert_eq!(update["delta"]["counts"]["channels"], 2);
+
+        let update = parse(&session.undo());
+        assert_eq!(update["delta"]["counts"]["channels"], 1);
+        assert_eq!(update["can_redo"], true);
+        let update = parse(&session.redo());
+        assert_eq!(update["delta"]["counts"]["channels"], 2);
+
+        let saved = parse(&session.save_json());
+        assert_eq!(saved["channels"][0]["name"], "Calling");
+    }
+
+    #[test]
+    fn unreadable_or_refused_edits_change_nothing() {
+        let (_, mut session) = open_sample();
+        session.update();
+        for bad in [
+            "",
+            "{",
+            r#"{"op":"explode"}"#,
+            r#"{"op":"delete","kind":"nope","ids":[]}"#,
+        ] {
+            let update = parse(&session.apply(bad));
+            assert_eq!(update["applied"]["ok"], false, "{bad}");
+            assert_eq!(update["applied"]["diagnostics"][0]["severity"], "error");
+            assert_eq!(update["can_undo"], false);
+        }
+        let refused = r#"{"op":"set","kind":"channel","ids":["nope"],"field":"name","value":"x"}"#;
+        let update = parse(&session.apply(refused));
+        assert_eq!(update["applied"]["ok"], false);
+        assert_eq!(update["delta"]["kinds"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn fields_sorting_and_settings() {
+        let (_, mut session) = open_sample();
+        let fields = parse(&session.fields());
+        assert_eq!(fields["channel"][0]["key"], "name");
+        assert_eq!(fields["radio_id"][0]["key"], "name");
+        assert_eq!(
+            parse(&session.sorted_ids("channel", "name", true)),
+            serde_json::json!(["simplex"])
+        );
+        assert_eq!(
+            parse(&session.sorted_ids("nope", "name", false)),
+            serde_json::json!([])
+        );
+
+        let update = parse(&session.set_check_target("no_such_driver"));
+        assert_eq!(update["applied"]["ok"], false);
+        assert_eq!(update["applied"]["diagnostics"][0]["severity"], "error");
+        assert_eq!(
+            parse(&session.set_check_target("plungle_json"))["applied"]["ok"],
+            true
+        );
+
+        let update = parse(&session.set_bandplan("garbage"));
+        assert_eq!(
+            update["applied"]["ok"], false,
+            "an unusable bandplan is refused"
+        );
+        let update = parse(&session.set_bandplan(&default_bandplan()));
+        assert_eq!(update["applied"]["ok"], true);
+    }
+
+    #[test]
+    fn new_empty_and_open_json() {
+        let mut result = EditorSession::new_empty("");
+        let mut session = result.take_session().expect("empty session");
+        assert_eq!(parse(&session.update())["delta"]["counts"]["channels"], 0);
+        let mut bad = EditorSession::new_empty("garbage");
+        assert!(bad.take_session().is_none());
+        assert_eq!(parse(&bad.meta())["diagnostics"][0]["severity"], "error");
+
+        let mut opened = EditorSession::open_json(&sample_codeplug_json(), "");
+        let mut session = opened.take_session().expect("opens");
+        assert_eq!(parse(&session.update())["delta"]["counts"]["channels"], 1);
+        let mut failed = EditorSession::open_json("{", "");
+        assert!(failed.take_session().is_none());
+        assert_eq!(parse(&failed.meta())["diagnostics"][0]["severity"], "error");
     }
 
     #[test]
