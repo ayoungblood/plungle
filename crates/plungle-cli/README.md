@@ -64,7 +64,7 @@ $ plungle convert auto anytone_x78 ~/Export out/
 plungle: detected format opengd77_rt3s (OpenGD77 CPS)
 warning[P0004] Channels.csv:12 [Power]: power "9000" is not a known level (9000 → default)
   help: Use one of the power levels your CPS lists.
-plungle: 0 errors, 1 warning — wrote 18 channels, 3 zones to out/
+plungle: 0 errors, 1 warning — read 18 channels, 3 zones; wrote the anytone_x78 package to out/
 ```
 
 Diagnostic codes are documented in [docs/diagnostics.md](../../docs/diagnostics.md).

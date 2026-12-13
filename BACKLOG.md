@@ -29,6 +29,9 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 * **anytone_x78**: model more of the export (APRS, roaming, optional settings, receive group call lists, encryption flags, talker alias); decide which belong in the shared model and which stay driver-specific (P2).
 * **opengd77_rt3s**: TS override on contacts, talker alias columns, APRS, location, VOX/beep/eco columns (P2); verify on other OpenGD77 radios (P3).
 * **chirp_generic**: test against real CHIRP imports; the less common tone/cross modes (P2).
+* **anytone_x78**: verify on the CPS that a partial package (six modeled files plus `.LST`) imports, whether the `.LST` is needed, Turbo = 7 W, the 220-225 MHz and 480 MHz range limits, and the list sizes (P1). D578UV: its real wattage per power level, then a dialect with its own levels; until then output for the 578 layout warns that power is chosen from D878UV wattages (P2).
+* **Shared driver helpers**: name fitting, group planning, and report helpers are duplicated in `opengd77.rs`, `anytone/write.rs`, and `chirp.rs`; move them to a shared module once the three drivers settle (P2).
+* **wasm size**: 521 KB gzipped after Phase 5 (470 KB before); profile (`twiggy`) before Phase 7 adds three more drivers (P2).
 * **ailunce_hd1** (Phase 7): contacts and priority contacts mapping, the duplicated `Tx Authority` column.
 * **Model**: improved scan list support (priority channels, per-channel scan list vs. skip flags across CPSs) (P1); DMR ID per channel and multiple radio IDs (P2); analog features (DTMF, 2-tone, 5-tone), APRS settings, roaming (P3).
 

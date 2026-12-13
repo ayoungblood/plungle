@@ -273,14 +273,20 @@ pub fn report_missing_optional(
 }
 
 /// Reports every header column for which `is_known` is false ([`Code::UnknownColumn`], info).
-pub fn report_unknown_columns(table: &Table, is_known: fn(&str) -> bool, diags: &mut Diagnostics) {
+/// `kept_for` names the CPS whose output keeps the values (e.g. "OpenGD77").
+pub fn report_unknown_columns(
+    table: &Table,
+    is_known: impl Fn(&str) -> bool,
+    kept_for: &str,
+    diags: &mut Diagnostics,
+) {
     for name in table.header() {
         if !name.trim().is_empty() && !is_known(name) {
             diags.push(
                 Diagnostic::new(
                     Code::UnknownColumn,
                     format!(
-                        "{} has a column \"{}\" that plungle does not know; its values are kept for OpenGD77 output only",
+                        "{} has a column \"{}\" that plungle does not know; its values are kept for {kept_for} output only",
                         table.file,
                         name.trim()
                     ),

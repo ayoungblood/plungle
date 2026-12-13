@@ -136,6 +136,25 @@ guard("every parseable driver on every fixture and on garbage: no trap", () => {
   check(true, `${runs} imports completed (${packages.length} packages x ${formats.length + 1} formats x 3 encodings)`);
 });
 
+guard("each focus-driver fixture is auto-detected and imports without errors", () => {
+  const fixtureRoot = join(here, "../../fixtures");
+  const cases = [
+    ["opengd77_rt3s/basic", "opengd77_rt3s"],
+    ["anytone_d878uv/basic", "anytone_x78"],
+    ["anytone_d878uv/rmham_anytone_2024-11-27/Export", "anytone_x78"],
+    ["chirp_generic", "chirp_generic"],
+  ];
+  for (const [dir, driver] of cases) {
+    const p = join(fixtureRoot, dir);
+    const files = readdirSync(p)
+      .filter((n) => statSync(join(p, n)).isFile())
+      .map((n) => [`${dir}/${n}`, readFileSync(join(p, n))]);
+    const r = importFiles(files);
+    const errors = r.diagnostics.filter((d) => d.severity === "error").length;
+    check(r.value?.format === driver && errors === 0, `${dir}: detected ${r.value?.format}, ${r.value?.counts.channels} channels, ${errors} errors`);
+  }
+});
+
 guard("garbage, empty, and bad options give diagnostics", () => {
   const rnd = Buffer.alloc(2048);
   for (let i = 0, x = 7; i < rnd.length; i++) {

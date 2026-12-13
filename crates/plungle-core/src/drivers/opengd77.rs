@@ -783,7 +783,7 @@ fn parse_contacts(table: &Table, names: &mut NameTable, diags: &mut Diagnostics)
         "Group calls and no timeslot override are assumed",
         diags,
     );
-    csv_util::report_unknown_columns(table, is_contact_column, diags);
+    csv_util::report_unknown_columns(table, is_contact_column, "OpenGD77", diags);
     let (Some(name_col), Some(id_col)) = (table.find(CONTACT_NAME), table.find(CONTACT_ID)) else {
         return Vec::new();
     };
@@ -910,7 +910,7 @@ fn parse_tg_lists(
     if !csv_util::require_columns(table, &[TG_LIST_NAME], diags) {
         return Vec::new();
     }
-    csv_util::report_unknown_columns(table, is_tg_list_column, diags);
+    csv_util::report_unknown_columns(table, is_tg_list_column, "OpenGD77", diags);
     let Some(name_col) = table.find(TG_LIST_NAME) else {
         return Vec::new();
     };
@@ -962,7 +962,7 @@ fn parse_zones(table: &Table, channels: &NameTable, diags: &mut Diagnostics) -> 
     if !csv_util::require_columns(table, &[ZONE_NAME], diags) {
         return Vec::new();
     }
-    csv_util::report_unknown_columns(table, is_zone_column, diags);
+    csv_util::report_unknown_columns(table, is_zone_column, "OpenGD77", diags);
     let Some(name_col) = table.find(ZONE_NAME) else {
         return Vec::new();
     };
@@ -1098,7 +1098,7 @@ impl ChannelColumns {
             "OpenGD77 defaults are used for them",
             diags,
         );
-        csv_util::report_unknown_columns(table, is_channel_column, diags);
+        csv_util::report_unknown_columns(table, is_channel_column, "OpenGD77", diags);
         let find = |name: &str| table.find(name);
         Some(ChannelColumns {
             name: find(CH_NAME)?,

@@ -255,7 +255,15 @@ impl Context {
             return Ok(None);
         };
         let place = output::write_output(&generated, target, destination, force)?;
-        Ok(Some(wrote(imported, &place)))
+        // The counts are of the input: the target may hold fewer items (each one left out is a
+        // diagnostic above), so don't claim they were all written.
+        Ok(Some(Done {
+            text: format!(
+                "read {}; wrote the {target} package to {place}",
+                report::describe_items(&imported.counts)
+            ),
+            wrote_output: true,
+        }))
     }
 
     fn validate(&mut self, target: Option<&str>, from: &str, input: &Path) -> CommandResult {

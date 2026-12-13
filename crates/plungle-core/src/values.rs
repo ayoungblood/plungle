@@ -157,7 +157,7 @@ impl CtcssTone {
     /// The 50 standard EIA/TIA tones, in tenths of a hertz.
     pub const STANDARD: [u16; 50] = [
         670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148,
-        1188, 1230, 1273, 1318, 1365, 1413, 1462, 1500, 1567, 1598, 1622, 1655, 1679, 1713, 1738,
+        1188, 1230, 1273, 1318, 1365, 1413, 1462, 1514, 1567, 1598, 1622, 1655, 1679, 1713, 1738,
         1773, 1799, 1835, 1862, 1899, 1928, 1966, 1995, 2035, 2065, 2107, 2181, 2257, 2291, 2336,
         2418, 2503, 2541,
     ];
@@ -541,6 +541,9 @@ mod tests {
         let t = CtcssTone::parse_hz("88.5").unwrap();
         assert_eq!(t.decihertz(), 885);
         assert!(t.is_standard());
+        // The EIA tone between 146.2 and 156.7 is 151.4, not 150.0.
+        assert!(CtcssTone::parse_hz("151.4").unwrap().is_standard());
+        assert!(!CtcssTone::parse_hz("150.0").unwrap().is_standard());
         assert_eq!(t.format_hz(), "88.5");
         assert_eq!(CtcssTone::parse_hz("100").unwrap().format_hz(), "100.0");
         assert!(CtcssTone::parse_hz("88.55").is_err());
