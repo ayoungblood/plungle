@@ -1,5 +1,6 @@
 // The quick filter of a tab: a text box that keeps the rows with a matching cell, plus FM/AM/DMR
-// chips on Channels. It only decides which rows are shown; the codeplug is never touched.
+// chips on Channels, and "only these rows" from Select matching. It only decides which rows are
+// shown; the codeplug is never touched.
 import { el } from "../dom";
 import type { ItemKind, ViewRow } from "../editor-types";
 
@@ -27,7 +28,11 @@ export class QuickFilter {
   private readonly input = el("input", { type: "search", id: `filter-${filterCount++}`, autocomplete: "off", placeholder: "Filter rows" });
   private readonly summary = el("span", { class: "filter-summary muted", role: "status", "aria-live": "polite" });
   private readonly modes = new Set<string>();
+  private readonly chips = new Map<string, HTMLElement>();
+  private readonly clearButton = el("button", { type: "button", class: "secondary" }, "Clear filter");
   private text = "";
+  /** A fixed set of ids to show (Select matching > Show only these); null = no such restriction. */
+  private ids: Set<string> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -43,7 +48,10 @@ export class QuickFilter {
       this.input,
       chips.length > 0 && el("span", { class: "filter-chips", role: "group", "aria-label": "Show only these modes" }, ...chips),
       this.summary,
+      this.clearButton,
     );
+    this.clearButton.hidden = true;
+    this.clearButton.addEventListener("click", () => this.clear());
     this.input.addEventListener("input", () => {
       // Wait for a pause in typing, so a long list is not re-filtered on every key.
       clearTimeout(this.timer);
@@ -58,6 +66,28 @@ export class QuickFilter {
     });
   }
 
+  /** Removes every restriction (text, modes, and ids). */
+  clear(): void {
+    this.reset();
+    this.onChange();
+  }
+
+  /** Shows only these ids, replacing the text and mode filters. */
+  showOnly(ids: string[]): void {
+    this.reset();
+    this.ids = new Set(ids);
+    this.onChange();
+  }
+
+  private reset(): void {
+    clearTimeout(this.timer);
+    this.input.value = "";
+    this.text = "";
+    this.ids = null;
+    this.modes.clear();
+    for (const chip of this.chips.values()) chip.setAttribute("aria-pressed", "false");
+  }
+
   private chip(value: string, label: string): HTMLElement {
     const button = el("button", { type: "button", class: "secondary chip", "aria-pressed": "false" }, label);
     button.addEventListener("click", () => {
@@ -65,6 +95,7 @@ export class QuickFilter {
       button.setAttribute("aria-pressed", String(this.modes.has(value)));
       this.onChange();
     });
+    this.chips.set(value, button);
     return button;
   }
 
@@ -74,15 +105,17 @@ export class QuickFilter {
   }
 
   get active(): boolean {
-    return this.text !== "" || this.modes.size > 0;
+    return this.text !== "" || this.modes.size > 0 || this.ids !== null;
   }
 
   matches(row: ViewRow): boolean {
+    if (this.ids && !this.ids.has(row.id)) return false;
     if (this.modes.size > 0 && !this.modes.has(row.values["mode"] ?? "")) return false;
     return this.text === "" || haystack(row).includes(this.text);
   }
 
   showCounts(shown: number, total: number): void {
-    this.summary.textContent = `Showing ${shown} of ${total}`;
+    this.summary.textContent = `Showing ${shown} of ${total}${this.ids ? " (selection)" : ""}`;
+    this.clearButton.hidden = !this.active;
   }
 }

@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::io::IsTerminal;
+use std::path::Path;
 
 use plungle_core::model::Counts;
 use plungle_core::{Code, Diagnostic, Diagnostics, Severity};
@@ -41,6 +42,27 @@ impl Report {
             self.diagnostics.push(diagnostic);
         }
         self.seen.extend(keys);
+    }
+
+    /// Like [`Report::add`], for diagnostics about one of several inputs: each is located in
+    /// that input, so the user can tell which one it came from ("a.zip/Channels.csv:3").
+    pub fn add_for_input(&mut self, diagnostics: Diagnostics, input: &Path) {
+        let label = input.display().to_string();
+        // A single file is named by its base name in diagnostics; show the path the user typed.
+        let single_file = !input.is_dir() && !label.to_lowercase().ends_with(".zip");
+        let base = input.file_name().map(|n| n.to_string_lossy().into_owned());
+        let located: Vec<Diagnostic> = diagnostics
+            .into_iter()
+            .map(|mut d| {
+                d.location.file = Some(match d.location.file.take() {
+                    None => label.clone(),
+                    Some(file) if single_file && Some(&file) == base.as_ref() => label.clone(),
+                    Some(file) => format!("{label}/{file}"),
+                });
+                d
+            })
+            .collect();
+        self.add(Diagnostics::from(located));
     }
 
     pub fn diagnostics(&self) -> &Diagnostics {

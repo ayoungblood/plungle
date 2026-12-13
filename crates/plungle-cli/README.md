@@ -13,14 +13,35 @@ plungle generate anytone_x78 cp.json out.zip      # plungle JSON -> CPS import p
 plungle generate chirp_generic cp.json out/       # ... or a folder (created if needed)
 plungle convert auto anytone_x78 ~/Export out/    # CPS -> CPS in one step
 plungle validate --target opengd77_rt3s cp.json   # check a codeplug against a radio's limits
+plungle merge a.json ~/Export b.zip -o all.json   # combine codeplugs (formats detected per input)
+plungle merge a.json b.json --on-conflict keep-both > all.json
+plungle parse auto ~/Export cp.json --select dmr.json   # keep only what a selection matches
 ```
+
+`merge` reads each input (a folder, file, or zip; plungle JSON or a CPS export; `--from <format>`
+overrides the detection for all of them), merges them in order, checks the result, and writes
+plungle JSON to stdout or `-o <file>`. Problems found while reading an input name that input.
+`--on-conflict` decides what happens when a later input has an item (channel, zone, talkgroup, ...)
+with the same name as an existing one: `keep-existing` (default: the first wins), `keep-both` (the
+later one is renamed "Name 2"), `replace` (the later one's content replaces the first), or
+`combine` (zones, scan lists, and talkgroup lists get one list with all the members; other items
+keep the existing one). Identical items are merged silently. One input is allowed: it is read,
+checked, and rewritten (handy with `--select`).
+
+`--select <file.json>` (on `parse`, `generate`, `convert`, and `merge`, where it applies to the
+merged result) keeps only the items of one kind that a selection matches and removes every
+reference to the others, reporting each one. It can be repeated; the selections apply in the order
+given. The selection format is described in [docs/selection.md](../../docs/selection.md). A
+selection file that cannot be read or is not valid JSON of that shape stops the command (exit status
+1, like a bad `--bandplan`); a selection that is valid JSON but names an unknown field or a bad
+value is reported with `Q` codes and nothing is written.
 
 Inputs can be a folder (read recursively; hidden files are skipped), a single file, or a `.zip`.
 Outputs ending in `.zip` are zipped (with a README of import instructions); anything else is a
 folder. A single-file result goes to the output path itself if it has an extension
 (`out.json`), otherwise into that folder. The CLI refuses to overwrite an existing output file
 or zip, or to write into a folder that already has files in it, unless you add `--force`
-(`parse`, `generate`, `convert`; existing files with the same names are replaced, others are
+(`parse`, `generate`, `convert`, `merge`; existing files with the same names are replaced, others are
 left alone).
 
 Options (work before or after the subcommand):

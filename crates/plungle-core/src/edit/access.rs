@@ -7,7 +7,7 @@ use super::fields::FieldInfo;
 use super::items::Item;
 use super::value::{FieldValue, MAX_FREQUENCY_HZ, offset_text};
 use super::view::Context;
-use crate::diagnostics::{Code, Diagnostic, Fatal};
+use crate::diagnostics::{Code, Diagnostic, Fatal, ItemKind};
 use crate::model::{
     CallType, Channel, DmrSettings, FmSettings, Mode, RadioId, Talkgroup, TxPermit,
 };
@@ -128,15 +128,18 @@ pub(crate) fn channel_value(ch: &Channel, info: &FieldInfo, ctx: &Context) -> Op
     })
 }
 
-/// Zones, scan lists, and talkgroup lists have a name and a calculated member count.
+/// Zones, scan lists, and talkgroup lists have a name and calculated counts: members, and for
+/// scan lists and talkgroup lists the channels using them (zones have no such column).
 pub(crate) fn list_value<T: Item>(
     item: &T,
     member_count: usize,
+    used_by: usize,
     info: &FieldInfo,
 ) -> Option<FieldValue> {
     match info.key {
         "name" => Some(FieldValue::Text(item.name().to_string())),
         "members" => Some(FieldValue::Count(member_count)),
+        "used_by" => Some(FieldValue::Count(used_by)),
         _ => None,
     }
 }
@@ -151,7 +154,7 @@ pub(crate) fn talkgroup_value(
         "number" => FieldValue::Number(t.number.value()),
         "call_type" => FieldValue::Enum(call_type_key(t.call_type).to_string()),
         "alert" => FieldValue::Bool(t.alert),
-        "used_by" => FieldValue::Count(ctx.talkgroup_uses(&t.id)),
+        "used_by" => FieldValue::Count(ctx.uses(ItemKind::Talkgroup, &t.id)),
         _ => return None,
     })
 }

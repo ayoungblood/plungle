@@ -577,6 +577,52 @@ mod tests {
     }
 
     #[test]
+    fn select_bands_conflicts_and_merge() {
+        let (_, mut session) = open_sample();
+        session.update();
+
+        let sel = r#"{"kind":"channel","match":{"field":{"field":"name","op":"contains","value":"rep"}}}"#;
+        assert!(
+            parse(&session.select(sel))["ids"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        let sel = r#"{"kind":"channel","match":{"all":[{"field":{"field":"mode","op":"is","value":"fm"}},{"position":{"from":1,"to":1}}]}}"#;
+        assert_eq!(
+            parse(&session.select(sel))["ids"],
+            serde_json::json!(["simplex"])
+        );
+        // Invalid and unreadable selections select nothing and explain why.
+        let bad = r#"{"kind":"channel","match":{"field":{"field":"nope","op":"is","value":"x"}}}"#;
+        let result = parse(&session.select(bad));
+        assert_eq!(result["ids"], serde_json::json!([]));
+        assert_eq!(result["diagnostics"][0]["code"], "Q0001");
+        let result = parse(&session.select("{"));
+        assert_eq!(result["diagnostics"][0]["severity"], "error");
+
+        let bands = parse(&session.bands());
+        assert!(
+            bands
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|b| b == "Amateur 70cm")
+        );
+
+        // Merging the same codeplug: everything is identical, nothing is added.
+        let (_, incoming) = open_sample();
+        let conflicts = parse(&session.conflicts(&incoming));
+        assert_eq!(conflicts[0]["identical"], true);
+        let update = parse(&session.merge(&incoming, ""));
+        assert_eq!(update["applied"]["ok"], true);
+        assert_eq!(update["applied"]["created"], serde_json::json!([]));
+        assert_eq!(update["delta"]["counts"]["channels"], 1);
+        let update = parse(&session.merge(&incoming, "{"));
+        assert_eq!(update["applied"]["ok"], false);
+    }
+
+    #[test]
     fn new_empty_and_open_json() {
         let mut result = EditorSession::new_empty("");
         let mut session = result.take_session().expect("empty session");

@@ -28,3 +28,11 @@ pub use commands::{Applied, Edit};
 pub use fields::{EnumOption, FieldInfo, FieldType, fields};
 pub use session::Session;
 pub use view::{FieldMap, KindDelta, ViewDelta, ViewRow};
+
+// The selection and merge modules build on the editor's typed field values and item helpers.
+pub(crate) use access::{channel_value, radio_id_value, talkgroup_value};
+pub(crate) use commands::apply_edit;
+pub(crate) use fields::{field_infos, find_field};
+pub(crate) use items::{Item, list, name_list};
+pub(crate) use value::{FieldValue, mhz_text, parse_value};
+pub(crate) use view::{Context, item_values};

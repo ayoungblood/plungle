@@ -3,6 +3,7 @@
 // never reads it). One record only. It never leaves the device. All storage access is wrapped so
 // that a browser without storage (private window, quota) degrades to a warning before the page
 // is closed with unsaved changes (R-WEB-07).
+import type { SourceRecord } from "./store";
 
 export interface SavedCopy {
   json: string;
@@ -13,12 +14,33 @@ export interface SavedCopy {
   savedAt: number;
   /** Whether the copy had changes not yet saved or exported when it was stored. */
   unsaved: boolean;
+  /** The original load and each merge; empty for a copy stored before sources were kept. */
+  sources: SourceRecord[];
 }
 
 const DB_NAME = "plungle";
 const STORE = "working-copy";
 const KEY = "current";
 const DEBOUNCE_MS = 1000;
+
+/** Keeps the entries of a stored source list that have the expected shape (storage is not trusted). */
+function readSources(value: unknown): SourceRecord[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((v: Partial<SourceRecord> | null): SourceRecord[] => {
+    if (!v || typeof v.name !== "string" || typeof v.at !== "number" || (v.role !== "load" && v.role !== "merge")) return [];
+    const c: Partial<SourceRecord["counts"]> = v.counts ?? {};
+    const n = (x: unknown) => (typeof x === "number" ? x : 0);
+    const counts = {
+      channels: n(c.channels),
+      zones: n(c.zones),
+      scan_lists: n(c.scan_lists),
+      talkgroups: n(c.talkgroups),
+      talkgroup_lists: n(c.talkgroup_lists),
+      radio_ids: n(c.radio_ids),
+    };
+    return [{ role: v.role, name: v.name, format: typeof v.format === "string" ? v.format : null, counts, at: v.at }];
+  });
+}
 
 /** What a snapshot is: the current JSON text and metadata, or null if there is nothing to store. */
 export type Snapshot = () => Promise<Omit<SavedCopy, "savedAt"> | null>;
@@ -90,6 +112,7 @@ export class Autosave {
         format: typeof copy.format === "string" ? copy.format : null,
         savedAt: copy.savedAt,
         unsaved: copy.unsaved === true,
+        sources: readSources(copy.sources),
       };
     }
     return null;

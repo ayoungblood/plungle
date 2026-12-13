@@ -1,5 +1,14 @@
 // Messages between the page and the wasm worker.
-import type { Edit, EditorUpdate, FieldInfo, ItemKind } from "./editor-types";
+import type {
+  Conflict,
+  Edit,
+  EditorUpdate,
+  FieldInfo,
+  ItemKind,
+  MergeOptions,
+  SelectResult,
+  Selection,
+} from "./editor-types";
 import type {
   BandplanCheck,
   Diagnostic,
@@ -17,6 +26,9 @@ export interface NamedFile {
 
 /** An import result plus the new working copy's first view (null when nothing could be read). */
 export type ImportResult = ImportResponse & { update: EditorUpdate | null };
+
+/** A staged import (not the working copy): what was read, and how it clashes with the working copy. */
+export type StageResult = ImportResponse & { conflicts: Conflict[] };
 
 /** Result of opening a codeplug that was not imported (new, or restored from saved JSON). */
 export interface OpenResult {
@@ -57,6 +69,27 @@ export interface Calls {
   setCheckTarget: { args: { target: string | null }; result: EditorUpdate };
   /** Bandplan JSON text, or "" for the built-in one. A plan with errors is refused (`applied.ok` false). */
   setBandplan: { args: { bandplan: string }; result: EditorUpdate };
+  /** The ids a selection matches (codeplug order); an invalid selection gives no ids and diagnostics. */
+  select: { args: { selection: Selection }; result: SelectResult };
+  /** Names of the bandplan's bands, for the `band` criterion. */
+  bands: { args: Record<string, never>; result: string[] };
+  /**
+   * Imports files like `import`, but keeps them as the one staged codeplug (replacing any earlier
+   * one) instead of replacing the working copy, and lists its conflicts with the working copy.
+   * Fails with an `InputReadError` if no codeplug is open. `value` is null if nothing could be read.
+   */
+  stageImport: {
+    args: { files: NamedFile[]; options: ImportOptions; bandplan: string };
+    result: StageResult;
+  };
+  /** Drops the staged codeplug (no-op if none). */
+  discardStaged: { args: Record<string, never>; result: null };
+  /**
+   * Merges the staged codeplug into the working copy as one undo step, then drops it. Fails with
+   * an `InputReadError` if nothing is staged. The merge report is `applied.diagnostics`; it can
+   * hold very many M0001 (identical) entries.
+   */
+  mergeStaged: { args: { options: MergeOptions }; result: EditorUpdate };
   /** The working copy as plungle JSON text (for Save and autosave). */
   saveJson: { args: Record<string, never>; result: string };
   /** Converts the working copy; the codeplug never leaves the worker. */

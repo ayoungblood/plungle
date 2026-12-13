@@ -54,9 +54,11 @@ plungle --version
 
 ### 2.0 Web app
 
-plungle-web runs entirely in your browser: open the page, load a CPS export (folder, files, or zip) or a plungle JSON file, and edit the codeplug in a spreadsheet-like editor. You can check it against a radio's limits and export it for another CPS. Your files are never uploaded. See [the editor guide](docs/editor.md).
+plungle-web runs entirely in your browser: open the page, load a CPS export (folder, files, or zip) or a plungle JSON file, and edit the codeplug in a spreadsheet-like editor. You can merge several codeplugs into one (resolving conflicts item by item), select and find-and-replace items by criteria, check the result against a radio's limits, and export it for another CPS. Your files are never uploaded. See [the editor guide](docs/editor.md).
 
-Parse a codeplug export from Radio A into an intermediary format
+### 2.1 Command line
+
+Parse a codeplug export from Radio A into an intermediary format (the format is detected if you say `auto`)
 ```
 plungle parse <radio-a> <csv-export-dir> codeplug.json
 ```
@@ -66,13 +68,19 @@ Generate a codeplug export for Radio B from an intermediary format
 plungle generate <radio-b> codeplug.json <output-dir>
 ```
 
-Merge three codeplugs into one codeplug
+Merge codeplugs (CPS exports or plungle JSON, in any mix) into one plungle JSON file. When an item's name is already taken, `--on-conflict` chooses what happens: `keep-existing` (the default; the first input wins), `keep-both`, `replace`, or `combine` (zones and lists)
 ```
-plungle merge codeplug-1.json codeplug-2.json codeplug-3.json --format=json > output.json
+plungle merge codeplug-1.json export-dir codeplug-3.zip --on-conflict keep-both -o output.json
 ```
-The merge argument syntax isn't great. It will be improved.
 
-### 2.1 Example
+Keep only some items with `--select` (works with `parse`, `generate`, `convert`, and `merge`; repeat it to apply several selections in order). A selection is a small JSON file; this one keeps the DMR channels, and everything that refers to the other channels is cleaned up and reported:
+```
+echo '{"kind": "channel", "match": {"field": {"field": "mode", "op": "is", "value": "dmr"}}}' > dmr.json
+plungle parse auto export-dir codeplug.json --select dmr.json
+```
+See [docs/selection.md](docs/selection.md) for everything a selection can test.
+
+### 2.2 Example
 
 For this example, we are going to convert a codeplug for the Retevis RT3S running OpenGD77 to a codeplug for the Anytone AT-D878UV.
 
@@ -119,7 +127,6 @@ Support for different formats is managed by different drivers specific to radio 
 Planned features/support:
 
 * Support for [qdmr](https://dm3mat.darc.de/qdmr/), which supports numerous radios from Radioddity, TYT, Retevis, Anytone, and Baofeng
-* Filtering/merging of codeplugs
 * Support for Motorola XPR7550/XPR7550e
 * Support for [CPEditor by David MM7DBT](https://www.cpeditor.co.uk/), which supports:
     - Kydera CDR-300UV

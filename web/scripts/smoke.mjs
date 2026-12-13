@@ -363,6 +363,109 @@ guard("garbage, empty, and bad options give diagnostics", () => {
   check(bad.session === undefined && bad.diagnostics.some((d) => d.severity === "error"), "unreadable JSON: no session, error diagnostic");
 });
 
+guard("selection, find and replace, bands", () => {
+  const s = importFiles(fixtureFiles("anytone_d878uv/basic"), {}, "", true).session;
+  const first = json(s.update());
+  const total = first.delta.counts.channels;
+  const bands = json(s.bands());
+  check(Array.isArray(bands) && bands.includes("Amateur 70cm"), `bands() lists the bandplan (${bands.length} bands)`);
+  const select = (selection) => json(s.select(typeof selection === "string" ? selection : JSON.stringify(selection)));
+  const all = select({ kind: "channel", match: { all: [] } });
+  check(all.ids.length === total && all.diagnostics.length === 0, `an empty "all" selects every channel (${total})`);
+  // The example selection from the plan: DMR channels in a band, not in the first zone.
+  const example = select({
+    kind: "channel",
+    match: { all: [
+      { field: { field: "mode", op: "is", value: "dmr" } },
+      { band: "Amateur 70cm" },
+      { not: { member_of: { kind: "zone", id: first.delta.kinds.zone.rows[0].id } } },
+    ] },
+  });
+  check(Array.isArray(example.ids) && example.diagnostics.every((d) => d.severity !== "error"), `example selection runs (${example.ids.length} match)`);
+  const dmr = select({ kind: "channel", match: { field: { field: "mode", op: "is", value: "dmr" } } });
+  const notDmr = select({ kind: "channel", match: { not: { field: { field: "mode", op: "is", value: "dmr" } } } });
+  check(dmr.ids.length + notDmr.ids.length === total, "is dmr and not is dmr partition the channels");
+  check(select({ kind: "channel", match: { position: { from: 1, to: 3 } } }).ids.length === Math.min(3, total), "position 1-3 selects three");
+  for (const bad of [
+    "", "{", "null", "[]", '{"kind":"channel"}', '{"kind":"nope","match":{"all":[]}}',
+    '{"kind":"channel","match":{"nope":1}}', '{"kind":"band","match":{"all":[]}}',
+    '{"kind":"channel","match":{"field":{"field":"nope","op":"is","value":"x"}}}',
+    '{"kind":"channel","match":{"field":{"field":"name","op":"less","value":"x"}}}',
+    '{"kind":"channel","match":{"band":"No such band"}}',
+    '{"kind":"channel","match":{"position":{"from":5,"to":1}}}',
+    '{"kind":"channel","match":{"member_of":{"kind":"zone","id":"nope"}}}',
+    '{"kind":"channel","match":{"not":'.repeat(500),
+  ]) {
+    const r = select(bad);
+    check(r.ids.length === 0 && r.diagnostics.some((d) => d.severity === "error"), `bad selection selects nothing with an error: ${bad.slice(0, 50) || "(empty)"}`);
+  }
+
+  // Find and replace in names, and undo.
+  const names = select({ kind: "channel", match: { all: [] } }).ids;
+  const rename = (find, replace) =>
+    json(s.apply(JSON.stringify({ op: "replace_in_names", kind: "channel", ids: names, find, replace, match_case: false })));
+  const firstName = first.delta.kinds.channel.rows[0].cells.name;
+  const letter = firstName[0];
+  const r = rename(letter, "#");
+  check(r.applied.ok && r.applied.diagnostics.length > 0 && r.can_undo, `replace_in_names renamed ${r.delta.kinds.channel?.rows.length} channels, reported`);
+  check(r.delta.kinds.channel.rows.find((row) => row.id === first.delta.kinds.channel.rows[0].id).cells.name.includes("#"), "the new name shows in the row");
+  const emptied = rename(firstName.replace(letter, "#"), "");
+  check(emptied.applied.ok === false && emptied.can_undo, "a replace that would empty a name is refused");
+  const undone = json(s.undo());
+  check(undone.delta.kinds.channel.rows.find((row) => row.id === first.delta.kinds.channel.rows[0].id).cells.name === firstName, "undo restores the name");
+  s.free();
+});
+
+guard("merge: stage, conflicts, resolutions, undo", () => {
+  const open = importFiles(fixtureFiles("opengd77_rt3s/basic"), {}, "", true);
+  const base = open.session;
+  base.update();
+  const staged = () => importFiles([["chirp.csv", readFileSync(join(here, "../../fixtures/chirp_generic/basic.csv"))]], {}, "", true);
+  const chirp = staged();
+  const added = chirp.value.counts.channels;
+  const before = open.value.counts.channels;
+  check(added > 0, `staged the CHIRP fixture (${added} channels)`);
+  check(json(base.conflicts(chirp.session)).length === 0, "no name clashes between the OpenGD77 and CHIRP fixtures");
+  const merged = json(base.merge(chirp.session, JSON.stringify({ default: "keep_both" })));
+  check(merged.applied.ok && merged.applied.created.length === added && merged.delta.counts.channels === before + added, `keep_both added ${added} channels as one step`);
+  const undone = json(base.undo());
+  check(undone.delta.counts.channels === before && !undone.can_undo, "one undo reverts the whole merge");
+  check(json(base.merge(chirp.session, "{")).applied.ok === false, "unreadable merge options are refused");
+  check(json(base.merge(chirp.session, "")).applied.ok === true, "empty options mean defaults");
+  chirp.session.free();
+  base.free();
+
+  // The same codeplug merged with itself: everything is identical, nothing new.
+  const a = staged();
+  a.session.update();
+  const b = staged();
+  const conflicts = json(a.session.conflicts(b.session));
+  check(conflicts.length === added && conflicts.every((c) => c.identical), `merging a fixture with itself: ${conflicts.length} conflicts, all identical`);
+  check(conflicts.every((c) => c.kind && c.incoming_id && c.existing_id && c.name && c.existing_summary && c.incoming_summary), "conflicts carry kind, ids, name, summaries");
+  const self = json(a.session.merge(b.session, JSON.stringify({ default: "keep_both" })));
+  check(self.applied.created.length === 0 && self.delta.counts.channels === added, "identical items add nothing, whatever the default");
+  check(self.applied.diagnostics.some((d) => d.code === "M0001"), "identical items are reported (M0001)");
+  a.session.free();
+  b.session.free();
+
+  // A real conflict: same name, different content.
+  const c = staged();
+  const d = staged();
+  const row = json(c.session.update()).delta.kinds.channel.rows[0];
+  const edit = json(c.session.apply(JSON.stringify({ op: "set", kind: "channel", ids: [row.id], field: "rx_frequency", value: "146.5" })));
+  check(edit.applied.ok, "changed a frequency in the working copy");
+  const clash = json(c.session.conflicts(d.session));
+  const real = clash.filter((x) => !x.identical);
+  check(real.length === 1 && real[0].name === row.cells.name && real[0].kind === "channel", "one non-identical conflict");
+  const both = json(c.session.merge(d.session, JSON.stringify({ default: "keep_existing", per_item: [{ kind: "channel", id: real[0].incoming_id, resolution: "keep_both" }] })));
+  check(both.applied.created.length === 1 && both.delta.counts.channels === added + 1, "per-item keep_both adds the incoming channel under a new name");
+  json(c.session.undo());
+  const replaced = json(c.session.merge(d.session, JSON.stringify({ default: "replace" })));
+  check(replaced.delta.counts.channels === added && replaced.applied.created.length === 0, "replace keeps the count");
+  c.session.free();
+  d.session.free();
+});
+
 guard("bandplan", () => {
   const text = wasm.default_bandplan();
   check(JSON.parse(text).name !== undefined, "default bandplan is JSON with a name");

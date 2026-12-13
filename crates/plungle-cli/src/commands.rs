@@ -1,19 +1,22 @@
 //! The subcommands. Each one gathers input, calls `plungle_core::ops`, writes output, and adds
 //! every diagnostic to the [`Report`]; none of them contains conversion logic.
 
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use plungle_core::bandplan::Bandplan;
 use plungle_core::diagnostics::Diagnostics;
 use plungle_core::drivers::{self, DriverInfo, Limits};
+use plungle_core::merge::{self, Resolution};
 use plungle_core::model::Codeplug;
 use plungle_core::ops::{self, ImportOptions, Imported, Output, PLUNGLE_JSON};
 use plungle_core::package::FileSet;
+use plungle_core::select::{self, Selection};
 use plungle_core::text::TextEncoding;
 use plungle_core::{Diagnostic, json};
 use serde::Serialize;
 
-use crate::cli::{Cli, Command, DiagnosticsMode};
+use crate::cli::{Cli, Command, DiagnosticsMode, OnConflict};
 use crate::error::CliError;
 use crate::input;
 use crate::output;
@@ -36,8 +39,12 @@ struct Context {
     bandplan: Bandplan,
     /// "built-in" or the `--bandplan` file name, shown with validation results.
     bandplan_source: String,
+    /// The `--select` files, parsed, in the order given (with the file name for messages).
+    selections: Vec<(String, Selection)>,
     report: Report,
     detected_format: Option<String>,
+    /// While merging, the input being read: its diagnostics are located in it.
+    current_input: Option<PathBuf>,
 }
 
 /// Runs the command and returns the process exit status.
@@ -73,13 +80,19 @@ pub fn run(cli: Cli) -> u8 {
         encoding: global.encoding,
         bandplan: Bandplan::default_us(),
         bandplan_source: "built-in".to_string(),
+        selections: Vec::new(),
         report: Report::new(),
         detected_format: None,
+        current_input: None,
     };
 
     // A bad --bandplan stops everything: its diagnostics are the whole result.
     let result = match ctx.load_bandplan(global.bandplan.as_deref()) {
-        Ok(true) => ctx.run_command(&cli.command),
+        // Selection files are read up front too, so a typo fails before any real work.
+        Ok(true) => match ctx.load_selections(cli.command.select_files()) {
+            Ok(()) => ctx.run_command(&cli.command),
+            Err(error) => Err(error),
+        },
         Ok(false) => Ok(None),
         Err(error) => Err(error),
     };
@@ -115,6 +128,24 @@ impl Context {
         }
     }
 
+    /// Reads and checks the `--select` files. Like an unreadable bandplan, a file that cannot be
+    /// read or is not a selection stops the command (exit status 1) with a message naming it.
+    fn load_selections(&mut self, paths: &[PathBuf]) -> Result<(), CliError> {
+        for path in paths {
+            let bytes = std::fs::read(path).map_err(|e| {
+                CliError::io("read the selection file", path, &e)
+                    .help("Check the path given to --select.")
+            })?;
+            let selection = serde_json::from_slice::<Selection>(&bytes).map_err(|e| {
+                CliError::new(format!("{} is not a valid selection: {e}", path.display()))
+                    .help("See docs/selection.md for the selection format.")
+            })?;
+            self.selections
+                .push((path.display().to_string(), selection));
+        }
+        Ok(())
+    }
+
     fn run_command(&mut self, command: &Command) -> CommandResult {
         match command {
             // Handled before a context exists.
@@ -124,12 +155,14 @@ impl Context {
                 input,
                 output,
                 force,
+                ..
             } => self.parse(format, input, output.as_deref(), *force),
             Command::Generate {
                 format,
                 input,
                 output,
                 force,
+                ..
             } => self.generate(format, input, output, *force),
             Command::Convert {
                 from,
@@ -137,22 +170,40 @@ impl Context {
                 input,
                 output,
                 force,
+                ..
             } => self.convert(from, to, input, output, *force),
             Command::Validate {
                 target,
                 from,
                 input,
             } => self.validate(target.as_deref(), from, input),
+            Command::Merge {
+                on_conflict,
+                from,
+                output,
+                force,
+                inputs,
+                ..
+            } => self.merge(*on_conflict, from, inputs, output.as_deref(), *force),
         }
     }
 
     // --- Steps ---------------------------------------------------------------------------
 
+    /// Adds the diagnostics of a step that reads an input; while merging, they are located in
+    /// that input.
+    fn add_input_diagnostics(&mut self, diagnostics: Diagnostics) {
+        match &self.current_input {
+            Some(path) => self.report.add_for_input(diagnostics, path),
+            None => self.report.add(diagnostics),
+        }
+    }
+
     /// Reads the input from disk and builds a package (unpacking zips).
     fn load_package(&mut self, path: &Path) -> Result<Option<FileSet>, CliError> {
         let files = input::read_input(path)?;
         let outcome = ops::load_files(files);
-        self.report.add(outcome.diagnostics);
+        self.add_input_diagnostics(outcome.diagnostics);
         Ok(outcome.value)
     }
 
@@ -168,11 +219,49 @@ impl Context {
             encoding: self.encoding,
         };
         let outcome = ops::import(&files, &options, &self.bandplan);
-        self.report.add(outcome.diagnostics);
+        self.add_input_diagnostics(outcome.diagnostics);
         if auto && let Some(imported) = &outcome.value {
-            self.detected_format = Some(format_label(&imported.format));
+            // Merging detects the format of each input: list them all, in order.
+            let label = format_label(&imported.format);
+            self.detected_format = Some(match self.detected_format.take() {
+                Some(earlier) => format!("{earlier}, {label}"),
+                None => label,
+            });
         }
         Ok(outcome.value)
+    }
+
+    /// Applies the `--select` files in order, each keeping only its matches. `None` means a
+    /// selection was rejected (its diagnostics are in the report) and nothing should be written.
+    fn apply_selections(&mut self, mut codeplug: Codeplug) -> Option<Codeplug> {
+        for (name, selection) in &self.selections {
+            let outcome = select::keep(&codeplug, &self.bandplan, selection);
+            // Name the file on problems with the selection itself (Q codes without a location).
+            let diagnostics = Diagnostics::from(
+                outcome
+                    .diagnostics
+                    .into_iter()
+                    .map(|d| {
+                        if d.location.file.is_none() && d.severity == plungle_core::Severity::Error
+                        {
+                            d.file(name.clone())
+                        } else {
+                            d
+                        }
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            self.report.add(diagnostics);
+            codeplug = outcome.value?;
+        }
+        Some(codeplug)
+    }
+
+    /// [`Self::apply_selections`] for an imported codeplug, with the item counts brought up to date.
+    fn select_imported(&mut self, mut imported: Imported) -> Option<Imported> {
+        imported.codeplug = self.apply_selections(imported.codeplug)?;
+        imported.counts = imported.codeplug.counts();
+        Some(imported)
     }
 
     /// Generates the output for `target`.
@@ -195,6 +284,9 @@ impl Context {
             output::check_destination(path, force)?;
         }
         let Some(imported) = self.import(format, input)? else {
+            return Ok(None);
+        };
+        let Some(imported) = self.select_imported(imported) else {
             return Ok(None);
         };
         let bytes = json::write(&imported.codeplug)?;
@@ -223,6 +315,9 @@ impl Context {
         let Some(imported) = self.import(PLUNGLE_JSON, input)? else {
             return Ok(None);
         };
+        let Some(imported) = self.select_imported(imported) else {
+            return Ok(None);
+        };
         self.export_to(&imported, &target, destination, force)
     }
 
@@ -237,6 +332,9 @@ impl Context {
         let target = normalize_format(to);
         output::check_destination(destination, force)?;
         let Some(imported) = self.import(from, input)? else {
+            return Ok(None);
+        };
+        let Some(imported) = self.select_imported(imported) else {
             return Ok(None);
         };
         self.export_to(&imported, &target, destination, force)
@@ -261,6 +359,78 @@ impl Context {
             text: format!(
                 "read {}; wrote the {target} package to {place}",
                 report::describe_items(&imported.counts)
+            ),
+            wrote_output: true,
+        }))
+    }
+
+    /// Reads every input, merges them in order, validates and selects from the result, and
+    /// writes plungle JSON.
+    fn merge(
+        &mut self,
+        on_conflict: OnConflict,
+        from: &str,
+        inputs: &[PathBuf],
+        destination: Option<&Path>,
+        force: bool,
+    ) -> CommandResult {
+        if let Some(path) = destination {
+            output::check_destination(path, force)?;
+        }
+        // Read all inputs before merging so every unreadable one is reported, not just the first.
+        let mut codeplugs = Vec::new();
+        for input in inputs {
+            self.current_input = Some(input.clone());
+            let imported = self.import(from, input);
+            self.current_input = None;
+            if let Some(imported) = imported? {
+                codeplugs.push(imported.codeplug);
+            }
+        }
+        if codeplugs.len() < inputs.len() {
+            return Ok(None); // the diagnostics say which input failed
+        }
+
+        let merged = merge::merge_all(&codeplugs, resolution(on_conflict));
+        self.report.add(merged.diagnostics);
+        let Some(codeplug) = merged.value else {
+            return Ok(None);
+        };
+        // Checking the result repeats what was already said about each input; keep what is new
+        // (problems that only exist in the combination).
+        let known: HashSet<(plungle_core::Code, String)> = self
+            .report
+            .diagnostics()
+            .iter()
+            .map(|d| (d.code, d.message.clone()))
+            .collect();
+        let validation = ops::validate(&codeplug, None, &self.bandplan).diagnostics;
+        self.report.add(Diagnostics::from(
+            validation
+                .into_iter()
+                .filter(|d| !known.contains(&(d.code, d.message.clone())))
+                .collect::<Vec<_>>(),
+        ));
+        let Some(codeplug) = self.apply_selections(codeplug) else {
+            return Ok(None);
+        };
+
+        let bytes = json::write(&codeplug)?;
+        let place = match destination {
+            Some(path) => {
+                output::write_file(path, &bytes)?;
+                path.display().to_string()
+            }
+            None => {
+                output::write_stdout(&bytes)?;
+                "stdout".to_string()
+            }
+        };
+        Ok(Some(Done {
+            text: format!(
+                "merged {} input(s) into {} and wrote it to {place}",
+                inputs.len(),
+                report::describe_items(&codeplug.counts())
             ),
             wrote_output: true,
         }))
@@ -300,6 +470,15 @@ fn wrote(imported: &Imported, place: &str) -> Done {
             report::describe_items(&imported.counts)
         ),
         wrote_output: true,
+    }
+}
+
+fn resolution(on_conflict: OnConflict) -> Resolution {
+    match on_conflict {
+        OnConflict::KeepExisting => Resolution::KeepExisting,
+        OnConflict::KeepBoth => Resolution::KeepBoth,
+        OnConflict::Replace => Resolution::Replace,
+        OnConflict::Combine => Resolution::Combine,
     }
 }
 
@@ -482,7 +661,7 @@ fn models(mode: DiagnosticsMode) -> Result<(), CliError> {
         }
         DiagnosticsMode::Human => {
             let mut text = String::from(
-                "Formats (use these names with parse, generate, convert, and validate):\n",
+                "Formats (use these names with parse, generate, convert, merge, and validate):\n",
             );
             for entry in &entries {
                 text.push('\n');

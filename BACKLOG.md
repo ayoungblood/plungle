@@ -31,7 +31,7 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 * **chirp_generic**: test against real CHIRP imports; the less common tone/cross modes (P2).
 * **anytone_x78**: verify on the CPS that a partial package (six modeled files plus `.LST`) imports, whether the `.LST` is needed, Turbo = 7 W, the 220-225 MHz and 480 MHz range limits, and the list sizes (P1). D578UV: its real wattage per power level, then a dialect with its own levels; until then output for the 578 layout warns that power is chosen from D878UV wattages (P2).
 * **Shared driver helpers**: name fitting, group planning, and report helpers are duplicated in `opengd77.rs`, `anytone/write.rs`, and `chirp.rs`; move them to a shared module once the three drivers settle (P2).
-* **wasm size**: 588 KB gzipped after Phase 6 (521 KB after Phase 5, 470 KB before); profile (`twiggy`) before Phase 8 adds three more drivers (P2).
+* **wasm size**: 624 KB gzipped after Phase 7 (588 KB after Phase 6, 521 KB after Phase 5, 470 KB before); profile (`twiggy`) before Phase 8 adds three more drivers (P2).
 * **ailunce_hd1** (Phase 8): contacts and priority contacts mapping, the duplicated `Tx Authority` column.
 * **Model**: improved scan list support (priority channels, per-channel scan list vs. skip flags across CPSs) (P1); DMR ID per channel and multiple radio IDs (P2); analog features (DTMF, 2-tone, 5-tone), APRS settings, roaming (P3).
 
@@ -41,8 +41,8 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 
 * **Graphical bandplan editor** in the web page: view bands on a frequency axis, add/edit/remove bands and offsets, validate live, download the result (P1).
 * **Built-in bandplans for other regions** (IARU Regions 1/2/3, country variants) selectable in settings (P2).
-* **Criteria selection in the editor**, built on the Phase 7 selection model (PLAN.md, Filtering and Selection): select by band, mode, zone, name pattern; rename with patterns (find and replace in names) (P1). Explicit selection, bulk edit, and sorting are in the Phase 6 editor.
-* **Merge in the web page**: load several codeplugs side by side in the Load tab and combine them into the working copy, with conflict resolution instead of first-wins. The Phase 6 Load tab is built around a list of sources for this (P1).
+* **Regular-expression find and replace** in names, if wildcards and plain text (Phase 7) turn out not to be enough (P3).
+* **Saved selections** in the web page (name a selection, reuse it, download/upload its JSON) (P2).
 * **General settings model** (radio name, intro lines, default squelch/power, and similar) mapped by the drivers and edited in the editor's Config tab (P2).
 * **Clipboard in the editor**: copy cells as TSV and paste ranges from a spreadsheet, parsed by the core (P2).
 * **Codeplug diff**: compare two codeplugs (or before/after conversion) item by item (P2).

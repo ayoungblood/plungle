@@ -7,7 +7,7 @@
 import { el, setChildren, setOptions } from "../dom";
 import type { Applied } from "../editor-types";
 import { SEVERITIES } from "../report";
-import type { DriverInfo } from "../types";
+import type { DriverInfo, Diagnostic } from "../types";
 import { PLUNGLE_JSON } from "../types";
 import type { AutosaveStatus } from "./autosave";
 import type { EditorStore } from "./store";
@@ -106,6 +106,8 @@ export class EditorToolbar {
 
   private onKey(e: KeyboardEvent): void {
     if (!this.store.isOpen || this.store.locked || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    // A modal dialog (e.g. the merge question) must not change the document behind it.
+    if (document.querySelector("dialog[open]")) return;
     // Text fields and cell editors keep their own undo.
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
@@ -154,18 +156,7 @@ export class NoticeBar {
   }
 
   private show(applied: Applied): void {
-    const MAX = 6;
-    const diags = applied.diagnostics;
-    const worst = SEVERITIES.find((s) => diags.some((d) => d.severity === s)) ?? "info";
-    const items = diags.slice(0, MAX).map((d) =>
-      el(
-        "li",
-        {},
-        d.message,
-        d.change && el("span", { class: "muted" }, ` (${d.change.before} → ${d.change.after})`),
-      ),
-    );
-    if (diags.length > MAX) items.push(el("li", { class: "muted" }, `...and ${diags.length - MAX} more.`));
+    const worst = SEVERITIES.find((s) => applied.diagnostics.some((d) => d.severity === s)) ?? "info";
     const undo = el("button", { type: "button" }, "Undo");
     undo.addEventListener("click", () => {
       this.dismiss();
@@ -180,9 +171,35 @@ export class NoticeBar {
         "div",
         { class: `edit-notice sev-${worst}` },
         el("strong", {}, worst === "info" ? "Note about this change" : "This change had side effects"),
-        el("ul", {}, ...items),
+        el("ul", {}, ...groupByCode(applied.diagnostics).flatMap(renderGroup)),
         el("div", { class: "button-row" }, undo, close),
       ),
     );
   }
+}
+
+/** A code with more entries than this is shown as one line with a "Show all" list. */
+const GROUP_LIMIT = 3;
+
+const RANK = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]));
+
+/** The diagnostics grouped by code, worst severity first (otherwise in order of appearance). */
+function groupByCode(diagnostics: Diagnostic[]): Diagnostic[][] {
+  const groups = new Map<string, Diagnostic[]>();
+  for (const d of diagnostics) groups.set(d.code, [...(groups.get(d.code) ?? []), d]);
+  return [...groups.values()].sort((a, b) => (RANK[a[0]!.severity] ?? 0) - (RANK[b[0]!.severity] ?? 0));
+}
+
+const entry = (d: Diagnostic) =>
+  el("li", {}, d.message, d.change && el("span", { class: "muted" }, ` (${d.change.before} → ${d.change.after})`));
+
+function renderGroup(group: Diagnostic[]): HTMLElement[] {
+  if (group.length <= GROUP_LIMIT) return group.map(entry);
+  const first = group[0]!;
+  return [el(
+    "li",
+    {},
+    `${first.message} (and ${group.length - 1} more like this)`,
+    el("details", { class: "notice-all" }, el("summary", {}, `Show all ${group.length}`), el("ul", {}, ...group.map(entry))),
+  )];
 }

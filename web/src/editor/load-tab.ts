@@ -1,21 +1,25 @@
 // The Load tab: drop or pick files (or plungle JSON), choose the format and encoding, start an
 // empty codeplug, restore the autosaved working copy, and see the import diagnostics. Everything
 // that opens a codeplug goes through here; loading replaces the working copy after confirmation
-// if it has unsaved changes (R-WEB-01).
+// if it has unsaved changes (R-WEB-01). With a codeplug open, the user chooses between replacing
+// it and merging the files into it (R-MERGE-03); a merge stages the files in the worker, shows the
+// conflicts in a dialog, and merges as one undo step.
 //
-// "Sources" are a single set of files for now; the state is kept in one object so that several
-// loaded codeplugs (merge, BACKLOG.md) can become a list later.
+// `files`, `format`, `encoding`, and `imported` describe the last *replacing* load (the Format and
+// Encoding menus re-read those files); a merge keeps its own state in `merging`.
 import { DiagnosticsPanel } from "../diagnostics-panel";
 import { byId, el, setChildren, setOptions } from "../dom";
 import { dragHasFiles, fromDrop, fromInput } from "../files";
 import { formatSize, plural, safeFileName, sourceName } from "../format";
 import { showInstructions } from "../instructions";
-import type { EditorUpdate } from "../editor-types";
-import type { NamedFile } from "../protocol";
+import type { EditorUpdate, MergeOptions } from "../editor-types";
+import type { NamedFile, StageResult } from "../protocol";
 import { countsSummary, severityCounts } from "../report";
 import type { ImportResponse } from "../types";
 import type { SavedCopy } from "./autosave";
 import type { AppContext } from "./context";
+import { askLoadMode, openMergeDialog, summarizeMerge } from "./merge-dialog";
+import { SourceList } from "./sources";
 import type { SourceInfo } from "./store";
 import { setBadge } from "./top-tabs";
 
@@ -43,6 +47,12 @@ export class LoadTab {
   /** Incremented per import so a slow, outdated response never overwrites a newer one. */
   private importSeq = 0;
   private offer: SavedCopy | null = null;
+  /** The files being merged, with the format and encoding chosen for them ("" = automatic). */
+  private merging: { files: NamedFile[]; format: string; encoding: string } | null = null;
+  /** A question or merge dialog is open (it is modal, but drops still reach the page). */
+  private dialogOpen = false;
+  /** Called after a merge with the ids of the items it added. */
+  onMerged: ((created: string[]) => void) | null = null;
 
   private readonly formatSelect = byId<HTMLSelectElement>("format");
   private readonly encodingSelect = byId<HTMLSelectElement>("encoding");
@@ -77,8 +87,13 @@ export class LoadTab {
     byId("new-empty").addEventListener("click", () => void this.newEmpty());
     byId("restore").addEventListener("click", () => void this.restore());
     byId("restore-discard").addEventListener("click", () => void this.discardSaved());
+    const sources = byId("sources");
+    sources.append(new SourceList(ctx.store, (id) => ctx.formatInfo(id)?.name ?? id).element);
     ctx.store.subscribe((event) => {
       if (event.type === "open") this.showOffer(null);
+      // A new or lost working copy also loses the staged codeplug (the worker drops it).
+      if (event.type === "open" || event.type === "close") this.merging = null;
+      if (event.type === "open" || event.type === "close") sources.hidden = !ctx.store.isOpen;
     });
   }
 
@@ -124,7 +139,9 @@ export class LoadTab {
       this.showImportProblems(result.diagnostics, "The saved copy could not be opened.");
       return false;
     }
-    await this.open(result.update, { name: copy.sourceName, format: copy.format, origin: "restored", files: [], encodings: new Map() }, copy.unsaved);
+    // A copy saved before sources were kept has just the original load.
+    const sources = copy.sources.length > 0 ? copy.sources : [{ role: "load" as const, name: copy.sourceName, format: copy.format, counts: result.update.delta.counts, at: copy.savedAt }];
+    await this.open(result.update, { name: copy.sourceName, format: copy.format, origin: "restored", files: [], encodings: new Map(), sources }, copy.unsaved);
     return true;
   }
 
@@ -143,7 +160,8 @@ export class LoadTab {
       this.ctx.engine.call("newEmpty", { bandplan: this.ctx.bandplan }),
     );
     if (!result?.update) return;
-    await this.open(result.update, { name: "codeplug", format: null, origin: "new", files: [], encodings: new Map() });
+    const sources = [{ role: "load" as const, name: "codeplug", format: null, counts: result.update.delta.counts, at: Date.now() }];
+    await this.open(result.update, { name: "codeplug", format: null, origin: "new", files: [], encodings: new Map(), sources });
     this.ctx.setStatus("Started an empty codeplug. Use the tabs below to add to it.");
   }
 
@@ -160,9 +178,24 @@ export class LoadTab {
       this.ctx.setStatus("plungle is busy. Wait for it to finish, or cancel, then load the files again.");
       return;
     }
+    if (this.dialogOpen) {
+      this.ctx.setStatus("Finish or cancel the open dialog, then load the files again.");
+      return;
+    }
     if (files.length === 0) {
       this.ctx.setStatus("No files found. Choose or drop the files a CPS exported.");
       return;
+    }
+    if (this.ctx.store.isOpen) {
+      // Ask every time: replacing discards work, merging keeps it.
+      this.dialogOpen = true;
+      const mode = await askLoadMode(files.length === 1 ? `"${files[0]?.name}"` : `these ${plural(files.length, "file")}`);
+      this.dialogOpen = false;
+      if (mode === null) {
+        this.ctx.setStatus("Loading cancelled; your working copy is unchanged.");
+        return;
+      }
+      if (mode === "merge") return this.startMerge(files);
     }
     if (!this.confirmReplace()) {
       this.ctx.setStatus("Loading cancelled; your working copy is unchanged.");
@@ -176,6 +209,81 @@ export class LoadTab {
     this.ctx.topTabs.select("load");
     this.render();
     await this.runImport();
+  }
+
+  // ---- Merging ----------------------------------------------------------------------------
+
+  private async startMerge(files: NamedFile[]): Promise<void> {
+    this.merging = { files, format: "", encoding: "" };
+    await this.stageAndAsk();
+  }
+
+  /** Reads the files into the worker's staging area (nothing changes yet) and shows the conflicts. */
+  private async stageAndAsk(): Promise<void> {
+    const merging = this.merging;
+    if (!merging) return;
+    this.ctx.dismissCrash();
+    const result = await this.ctx.working("stageImport", `Reading ${plural(merging.files.length, "file")} to merge...`, () =>
+      this.ctx.engine.call("stageImport", {
+        files: merging.files,
+        options: { format: merging.format || undefined, encoding: merging.encoding || undefined },
+        bandplan: this.ctx.bandplan,
+      }),
+    );
+    if (!result) {
+      this.merging = null; // failed or cancelled (a lost worker also lost the staged codeplug)
+      return;
+    }
+    const name = sourceName(merging.files.map((f) => f.name));
+    const readable = result.value !== null;
+    this.ctx.setStatus(readable ? `Read ${name}. Choose how to merge it, or cancel.` : "These files could not be read, so they cannot be merged.");
+    this.dialogOpen = true;
+    openMergeDialog({
+      sourceName: name,
+      result,
+      format: merging.format,
+      encoding: merging.encoding,
+      formatOptions: [
+        { value: "", label: "Detect automatically" },
+        ...this.ctx.formats.filter((f) => f.can_parse).map((f) => ({ value: f.id, label: f.name + (result.detected.some((d) => d.driver === f.id) ? " (detected)" : "") })),
+      ],
+      encodingOptions: ENCODINGS,
+      reportTitle: `plungle ${this.ctx.version} report for merging "${name}"`,
+      onRestage: (format, encoding) => {
+        this.dialogOpen = false;
+        merging.format = format;
+        merging.encoding = encoding;
+        void this.stageAndAsk();
+      },
+      onMerge: (options) => {
+        this.dialogOpen = false;
+        void this.merge(name, result, options);
+      },
+      onCancel: () => {
+        this.dialogOpen = false;
+        this.merging = null;
+        void this.ctx.guard("discardStaged", () => this.ctx.engine.call("discardStaged", {}));
+        this.ctx.setStatus("Merge cancelled; your working copy is unchanged.");
+      },
+    });
+  }
+
+  private async merge(name: string, staged: StageResult, options: MergeOptions): Promise<void> {
+    const value = staged.value;
+    if (!value) return;
+    const applied = await this.ctx.working("mergeStaged", `Merging "${name}"...`, () =>
+      this.ctx.store.merge(options, (a) => summarizeMerge(a, name)),
+    );
+    this.merging = null;
+    if (!applied) return;
+    if (!applied.ok) {
+      this.ctx.setStatus("The merge was not applied; your working copy is unchanged.");
+      return;
+    }
+    this.ctx.store.addSource({ role: "merge", name, format: value.format, counts: value.counts, at: Date.now() });
+    this.ctx.topTabs.select(null); // show the editor and its notice
+    this.ctx.setStatus(`Merged "${name}": ${plural(applied.created.length, "item")} added. Undo takes the merge back.`);
+    this.onMerged?.(applied.created);
   }
 
   /** Reads the loaded files with the current format/encoding choice; on success they become the working copy. */
@@ -203,6 +311,7 @@ export class LoadTab {
         origin: "files",
         files: value.files,
         encodings: this.encodingNotes(),
+        sources: [{ role: "load", name: sourceName(this.files.map((f) => f.name)), format: value.format, counts: value.counts, at: Date.now() }],
       };
       await this.open(response.update, source);
       this.ctx.setStatus(

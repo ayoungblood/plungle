@@ -76,6 +76,17 @@ pub enum Edit {
         id: Id,
         members: Vec<Id>,
     },
+    /// Replaces every occurrence of `find` in the names of the items with `replace` (plain
+    /// text, not a pattern). Atomic: if any new name would be empty, nothing changes. Items
+    /// whose name does not contain `find` are left alone; each renamed item is reported.
+    ReplaceInNames {
+        kind: ItemKind,
+        ids: Vec<Id>,
+        find: String,
+        replace: String,
+        #[serde(default)]
+        match_case: bool,
+    },
     /// Applies the edits in order as one step: if any fails, none is applied, and Undo reverts
     /// them all together (a bulk operation, R-EDIT-07). Batches cannot be nested.
     Batch { edits: Vec<Edit> },
@@ -128,6 +139,14 @@ pub(crate) fn apply_edit(
         Edit::AddMembers { kind, id, members } => {
             add_members(codeplug, *kind, id, members, diags).map(|()| Applied::default())
         }
+        Edit::ReplaceInNames {
+            kind,
+            ids,
+            find,
+            replace,
+            match_case,
+        } => replace_in_names(codeplug, *kind, ids, find, replace, *match_case, diags)
+            .map(|()| Applied::default()),
         Edit::Batch { edits } => batch(codeplug, edits, diags),
     }
 }
@@ -729,6 +748,125 @@ fn strip_members(
             format!("{} members", members.len()),
         ),
     );
+}
+
+// --- find and replace in names -----------------------------------------------------------------
+
+/// `text` with every occurrence of `find` replaced. Without `match_case`, letters match in either
+/// case. Compares one character at a time (lowercasing each on its own), so the match never
+/// shifts when a letter's lowercase form has a different length.
+fn replace_text(text: &str, find: &str, replace: &str, match_case: bool) -> String {
+    if match_case {
+        return text.replace(find, replace);
+    }
+    let fold = |c: char| c.to_lowercase().next().unwrap_or(c);
+    let chars: Vec<char> = text.chars().collect();
+    let wanted: Vec<char> = find.chars().map(fold).collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let here = chars.get(i..i + wanted.len());
+        if !wanted.is_empty()
+            && here.is_some_and(|h| h.iter().map(|c| fold(*c)).eq(wanted.iter().copied()))
+        {
+            out.push_str(replace);
+            i += wanted.len();
+        } else if let Some(c) = chars.get(i) {
+            out.push(*c);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn replace_in_names(
+    cp: &mut Codeplug,
+    kind: ItemKind,
+    ids: &[Id],
+    find: &str,
+    replace: &str,
+    match_case: bool,
+    diags: &mut Diagnostics,
+) -> Result<(), Fatal> {
+    if find.is_empty() {
+        return Err(
+            Diagnostic::new(Code::InvalidEdit, "There is no text to find.")
+                .help("Type the text to look for in the names.")
+                .into(),
+        );
+    }
+    let indices = resolve(
+        list(cp, kind).ok_or_else(|| items::not_editable(kind))?,
+        kind,
+        ids,
+    )?;
+    let args = (kind, &indices[..], find, replace, match_case);
+    match kind {
+        ItemKind::Channel => rename_items(&mut cp.channels, args, diags),
+        ItemKind::Zone => rename_items(&mut cp.zones, args, diags),
+        ItemKind::ScanList => rename_items(&mut cp.scan_lists, args, diags),
+        ItemKind::Talkgroup => rename_items(&mut cp.talkgroups, args, diags),
+        ItemKind::TalkgroupList => rename_items(&mut cp.talkgroup_lists, args, diags),
+        ItemKind::RadioId => rename_items(&mut cp.radio_ids, args, diags),
+        ItemKind::Band => Err(items::not_editable(kind)),
+    }
+}
+
+/// (kind, positions of the items to rename, find, replace, match_case)
+type RenameArgs<'a> = (ItemKind, &'a [usize], &'a str, &'a str, bool);
+
+fn rename_items<T: items::Item>(
+    list: &mut [T],
+    (kind, indices, find, replace, match_case): RenameArgs,
+    diags: &mut Diagnostics,
+) -> Result<(), Fatal> {
+    for &i in indices {
+        let Some(item) = list.get_mut(i) else {
+            continue;
+        };
+        let old = item.name().to_string();
+        let replaced = replace_text(&old, find, replace, match_case);
+        if replaced == old {
+            continue;
+        }
+        let refuse = |why: &str| {
+            Fatal::from(
+                Diagnostic::new(
+                    Code::InvalidEdit,
+                    format!(
+                        "Replacing \"{find}\" with \"{replace}\" would {why} the name of the {} \"{old}\".",
+                        kind.noun()
+                    ),
+                )
+                .item(kind, item.id().as_str(), &old)
+                .field("name")
+                .help("Nothing was renamed. Change the replacement text, or select fewer items."),
+            )
+        };
+        // The same rules as typing a name: trimmed, not empty, no line breaks or tabs.
+        let new = replaced.trim().to_string();
+        if new.is_empty() {
+            return Err(refuse("leave nothing in"));
+        }
+        if new.chars().any(char::is_control) {
+            return Err(refuse("put a line break or tab in"));
+        }
+        if new == old {
+            continue;
+        }
+        item.set_name(new.clone());
+        diags.push(
+            Diagnostic::new(
+                Code::Renamed,
+                format!("Renamed the {} \"{old}\" to \"{new}\".", kind.noun()),
+            )
+            .item(kind, item.id().as_str(), &new)
+            .field("name")
+            .help("Undo restores the old names.")
+            .change(old, new),
+        );
+    }
+    Ok(())
 }
 
 // --- move and reorder --------------------------------------------------------------------------

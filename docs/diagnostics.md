@@ -12,6 +12,8 @@ Every problem plungle reports has a stable code. The first letter is the categor
 | V | Validation |
 | C | Conversion |
 | E | Editing (the codeplug editor) |
+| Q | Selection (choosing items by criteria) |
+| M | Merging codeplugs |
 | I | Internal (a plungle bug) |
 
 Severities: **error** (an item or the whole operation could not be completed), **warning** (completed, but the result differs from the input or is probably wrong), **info** (no action needed). The severity shown for each code below is its default; a driver may lower it where the problem matters less (for example, a missing optional file is reported as `F0002` with severity info).
@@ -395,6 +397,126 @@ Some items were not added to a list because the list already contains them (or t
 **TX moved with RX** (warning)
 
 Changing a channel's receive frequency also moved its transmit frequency, so the channel keeps its offset: a simplex channel stays simplex and a repeater channel keeps its repeater offset. The message shows the transmit frequency before and after. To transmit on a different frequency, set the transmit frequency or the offset afterwards. Undo restores both.
+
+### E0009
+
+**Item renamed** (info)
+
+Find and replace changed the name of an item. The message and the change show the name before and after. Undo restores the old names.
+
+### Q0001
+
+**Unknown field in selection** (error)
+
+A selection tests a field that the kind of item does not have, for example `"rx_tone"` on a zone. The help lists the field names of that kind (see [Selecting items](selection.md)). A selection with a problem selects nothing.
+
+### Q0002
+
+**Operator does not fit the field** (error)
+
+The selection compares a field in a way its type does not allow, for example `less` on a name or `contains` on a yes/no field. The help lists the operators the field allows.
+
+### Q0003
+
+**Value missing or not understood** (error)
+
+A test needs a value (`value`, and `value2` for `between`) and it is missing, or it cannot be understood for that field, for example `"abc"` as a frequency. Values are written as you would type them in the editor. `less`, `greater`, and `between` need a number, not "default" or "off".
+
+### Q0004
+
+**Unknown band in selection** (error)
+
+The selection names a band that is not in the bandplan in use. Band names are compared ignoring case; the help lists the bands that exist.
+
+### Q0005
+
+**Criterion does not fit this kind of item** (error)
+
+A test cannot apply to the kind of item being selected: a band test needs channels, "member of" needs channels (in zones or scan lists) or talkgroups (in talkgroup lists), and bands cannot be selected.
+
+### Q0006
+
+**Unknown zone or list in selection** (error)
+
+A "member of" test names an id that no zone, scan list, or talkgroup list of that kind has. Leave out `id` to match membership in any of them.
+
+### Q0007
+
+**Invalid position range** (error)
+
+A position range must start at 1 or higher and must not end before it starts.
+
+### Q0008
+
+**References removed by selection** (warning)
+
+Keeping only the selected items left out some items that other items referred to (channels in zones and scan lists, talkgroups in talkgroup lists, a channel's talkgroup, scan list, or radio ID). The references were removed; the message names the item they were removed from.
+
+### Q0009
+
+**Items left out by selection** (info)
+
+How many items of the selected kind were kept and how many left out.
+
+### M0001
+
+**Identical item merged** (info)
+
+An item in the codeplug being merged has the same name and the same settings as an item already there, so it was merged into it: nothing was added, and anything that referred to the new copy refers to the existing item.
+
+### M0002
+
+**Incoming item skipped** (warning)
+
+An item in the codeplug being merged has the same name as an existing item but different settings, and the conflict was resolved by keeping the existing one. The new item was skipped; anything that referred to it uses the existing item. The message shows both summaries and the first differences between the items (for example `TX tone: 100.0 here, 123.0 in the new one`; references are compared by the name of what they refer to).
+
+### M0003
+
+**Incoming item renamed** (info)
+
+The conflict was resolved by keeping both: the new item was added with a unique name ("Name 2").
+
+### M0004
+
+**Existing item replaced** (warning)
+
+The conflict was resolved by replacing the existing item with the new one. It keeps its place and id, so everything that referred to it now uses the new settings. The message shows what differed. Undo (in the editor) restores the old item.
+
+### M0005
+
+**Lists combined** (info)
+
+A zone, scan list, or talkgroup list exists in both codeplugs; its members were combined: the existing members first, then the new ones that were not in it.
+
+### M0006
+
+**Cannot combine this kind of item** (warning)
+
+"Combine" only works for zones, scan lists, and talkgroup lists. For any other kind of item the existing one was kept and the new one skipped.
+
+### M0007
+
+**Reference removed while merging** (warning)
+
+An item in the codeplug being merged referred to an item that is not in that codeplug (a damaged or incomplete file). The reference was left out of the merged item.
+
+### M0008
+
+**Driver-specific settings not merged** (info)
+
+The codeplug being merged has settings of its radio's CPS that plungle does not model (codeplug-level extras). Only the first codeplug's are kept; items keep their own driver-specific data.
+
+### M0009
+
+**Resolution for an unknown item ignored** (warning)
+
+A conflict resolution was given for an id that the codeplug being merged does not have, so it was ignored.
+
+### M0010
+
+**Reference points to the existing item** (warning)
+
+An item that was added from the codeplug being merged (or that replaced an existing one) used an item, such as a talkgroup or radio ID, that was skipped because an existing item has the same name but different settings (for example, talkgroup "Local" is 91 here and 92 in the new codeplug). It now uses the existing item, so its behavior may differ from what the other codeplug intended. The message and the before/after show both. To use the new item instead, merge again with "keep both" or "replace" for the skipped one. A channel or list that uses such an item is never treated as identical to an existing one, even if everything else matches; it is a conflict, and its differences name the item.
 
 ### I0001
 

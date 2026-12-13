@@ -7,7 +7,7 @@
 export type Severity = "error" | "warning" | "info";
 
 /** A stable diagnostic code such as "P0204"; the letter is the category (see docs/diagnostics.md). */
-export type CodeId = `${"F" | "T" | "P" | "S" | "B" | "V" | "C" | "E" | "I"}${number}`;
+export type CodeId = `${"F" | "T" | "P" | "S" | "B" | "V" | "C" | "E" | "I" | "Q" | "M"}${number}`;
 
 export type ItemKind =
   | "channel"

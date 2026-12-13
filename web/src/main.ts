@@ -51,7 +51,7 @@ const autosave = new Autosave(async () => {
   if (!store.isOpen) return null;
   const json = await guard("saveJson", () => engine.call("saveJson", {}));
   if (json === undefined) return null;
-  return { json, sourceName: store.source.name, format: store.source.format, unsaved: store.unsaved };
+  return { json, sourceName: store.source.name, format: store.source.format, unsaved: store.unsaved, sources: [...store.source.sources] };
 });
 
 const ctx: AppContext = {
@@ -227,6 +227,11 @@ const editorHost: EditorHost = {
 };
 const editor = new Editor(store, editorHost);
 const notices = new NoticeBar(store, () => toolbar.undo());
+// After a merge, show the new channels (the notice above the editor says what else happened).
+loadTab.onMerged = (created) => {
+  const channel = created.find((id) => store.getRow("channel", id));
+  if (channel) editor.jumpTo("channel", channel);
+};
 
 byId("toolbar-slot").append(toolbar.element);
 byId("notice-slot").append(notices.element);
@@ -247,6 +252,7 @@ store.subscribe((event) => {
       break;
     case "modified":
     case "saved":
+    case "sources":
       autosave.schedule();
       break;
   }

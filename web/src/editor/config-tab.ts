@@ -4,6 +4,7 @@ import { el, setChildren } from "../dom";
 import { renderFiles } from "../file-table";
 import { plural } from "../format";
 import type { KindView } from "./kind-view";
+import { SourceList } from "./sources";
 import type { EditorStore } from "./store";
 
 export interface ConfigHost {
@@ -38,6 +39,7 @@ const ITEM_LISTS: [keyof CodeplugExtras, string][] = [
 export class ConfigTab {
   readonly element: HTMLElement;
   private readonly info = el("div", { class: "config-info" });
+  private readonly sources: SourceList;
   private readonly extrasOut = el("div", { role: "status", "aria-live": "polite" });
 
   constructor(
@@ -45,6 +47,7 @@ export class ConfigTab {
     private readonly host: ConfigHost,
     radioIds: KindView,
   ) {
+    this.sources = new SourceList(store, (id) => host.formatName(id));
     this.element = el("div", { class: "config-tab" }, el("h3", {}, "Radio IDs"), radioIds.element, this.info);
     this.render();
   }
@@ -65,6 +68,8 @@ export class ConfigTab {
       this.info,
       el("h3", {}, "Codeplug information"),
       el("p", {}, el("strong", {}, source.name), ` (${how})`),
+      el("h4", {}, "Sources"),
+      this.sources.element,
       source.files.length > 0 && el("h4", {}, "Files and text encodings"),
       source.files.length > 0 && this.filesTable(),
       el("h4", {}, "Driver-specific data"),

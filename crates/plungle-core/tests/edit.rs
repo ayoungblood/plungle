@@ -265,8 +265,11 @@ fn field_schema_matches_the_contract() {
         ]
     );
     assert_eq!(keys(ItemKind::Zone), ["name", "members"]);
-    assert_eq!(keys(ItemKind::ScanList), ["name", "members"]);
-    assert_eq!(keys(ItemKind::TalkgroupList), ["name", "members"]);
+    assert_eq!(keys(ItemKind::ScanList), ["name", "members", "used_by"]);
+    assert_eq!(
+        keys(ItemKind::TalkgroupList),
+        ["name", "members", "used_by"]
+    );
     assert_eq!(
         keys(ItemKind::Talkgroup),
         ["name", "number", "call_type", "alert", "used_by"]
@@ -1587,6 +1590,308 @@ fn batch_failure_applies_nothing_and_batches_cannot_nest() {
     assert!(s.can_redo());
 }
 
+// --- find and replace in names -----------------------------------------------------------------
+
+fn names(session: &Session, kind: ItemKind) -> Vec<String> {
+    session
+        .rows(kind)
+        .into_iter()
+        .map(|r| r.cells["name"].clone())
+        .collect()
+}
+
+fn replace(
+    kind: &str,
+    ids: &[&str],
+    find: &str,
+    with: &str,
+    match_case: bool,
+) -> serde_json::Value {
+    serde_json::json!({"op": "replace_in_names", "kind": kind, "ids": ids,
+        "find": find, "replace": with, "match_case": match_case})
+}
+
+/// Three channels, "Local 1", "local 2", and "Wide".
+fn session_with_names() -> (Session, Vec<Id>) {
+    let mut s = empty_session();
+    let ids = vec![
+        add_channel(&mut s, "Local 1", "146.52"),
+        add_channel(&mut s, "local 2", "146.54"),
+        add_channel(&mut s, "Wide", "146.56"),
+    ];
+    (s, ids)
+}
+
+/// How many steps can be undone (consumes the session).
+fn undo_steps(mut s: Session) -> usize {
+    let mut n = 0;
+    while s.undo() {
+        n += 1;
+    }
+    n
+}
+
+#[test]
+fn replace_in_names_replaces_every_occurrence_and_reports_each_renamed_item() {
+    let (mut s, ids) = session_with_names();
+    let all: Vec<&str> = ids.iter().map(Id::as_str).collect();
+    let (applied, diags) = ok(&mut s, replace("channel", &all, "l", "L-", false));
+    assert!(applied.created.is_empty());
+    // Both letters in "Local 1" ("L" and the "l" at the end), and in "local 2" too.
+    assert_eq!(
+        names(&s, ItemKind::Channel),
+        vec!["L-ocaL- 1", "L-ocaL- 2", "Wide"]
+    );
+    // Only the renamed items are reported ("Wide" has no "l"), each with before and after.
+    assert_eq!(diags.len(), 2);
+    for (d, (before, after)) in diags
+        .iter()
+        .zip([("Local 1", "L-ocaL- 1"), ("local 2", "L-ocaL- 2")])
+    {
+        assert_eq!(d.code, Code::Renamed);
+        assert_eq!(d.code.id(), "E0009");
+        assert_eq!(d.severity, Severity::Info);
+        let change = d.change.as_ref().unwrap();
+        assert_eq!(
+            (change.before.as_str(), change.after.as_str()),
+            (before, after)
+        );
+        let item = d.location.item.as_ref().unwrap();
+        assert_eq!((item.kind, item.name.as_str()), (ItemKind::Channel, after));
+        assert_eq!(d.location.field.as_deref(), Some("name"));
+    }
+    // Ids and everything else are unchanged.
+    assert_eq!(s.codeplug().channels[0].id, ids[0]);
+}
+
+#[test]
+fn replace_in_names_can_match_case() {
+    let (mut s, ids) = session_with_names();
+    let all: Vec<&str> = ids.iter().map(Id::as_str).collect();
+    let (_, diags) = ok(&mut s, replace("channel", &all, "Local", "Near", true));
+    assert_eq!(
+        names(&s, ItemKind::Channel),
+        vec!["Near 1", "local 2", "Wide"]
+    );
+    assert_eq!(diags.len(), 1);
+    // Without match_case (the default when left out) it finds both.
+    let outcome = s.apply(&edit(
+        serde_json::json!({"op": "replace_in_names", "kind": "channel",
+        "ids": all, "find": "NEAR", "replace": "Far"}),
+    ));
+    assert_eq!(outcome.diagnostics.len(), 1);
+    assert_eq!(
+        names(&s, ItemKind::Channel),
+        vec!["Far 1", "local 2", "Wide"]
+    );
+}
+
+#[test]
+fn replace_in_names_is_plain_text_and_ignores_case_letter_by_letter() {
+    let mut s = empty_session();
+    let a = add_channel(&mut s, "A.B (x) *", "146.52");
+    let b = add_channel(&mut s, "ÉCOLE école", "146.54");
+    ok(&mut s, replace("channel", &[a.as_str()], ".", "-", false));
+    ok(
+        &mut s,
+        replace("channel", &[a.as_str()], "(x) *", "[y]", false),
+    );
+    // Not regular expressions or wildcards.
+    assert_eq!(names(&s, ItemKind::Channel)[0], "A-B [y]");
+    ok(
+        &mut s,
+        replace("channel", &[b.as_str()], "école", "Ecole", false),
+    );
+    assert_eq!(names(&s, ItemKind::Channel)[1], "Ecole Ecole");
+    // Replacements may be longer or shorter, and empty (deleting the text).
+    ok(
+        &mut s,
+        replace("channel", &[b.as_str()], "Ecole ", "", true),
+    );
+    assert_eq!(names(&s, ItemKind::Channel)[1], "Ecole");
+}
+
+#[test]
+fn replace_in_names_changes_only_the_given_ids_and_works_for_every_kind() {
+    let (mut s, ids) = session_with_names();
+    ok(
+        &mut s,
+        replace("channel", &[ids[0].as_str()], "o", "0", false),
+    );
+    assert_eq!(
+        names(&s, ItemKind::Channel),
+        vec!["L0cal 1", "local 2", "Wide"]
+    );
+
+    let zone = add(&mut s, "zone", serde_json::json!({"name": "North zone"}));
+    let list = add(
+        &mut s,
+        "talkgroup_list",
+        serde_json::json!({"name": "North list"}),
+    );
+    let scan = add(
+        &mut s,
+        "scan_list",
+        serde_json::json!({"name": "North scan"}),
+    );
+    let tg = add(
+        &mut s,
+        "talkgroup",
+        serde_json::json!({"name": "North TG", "number": "1"}),
+    );
+    let rid = add(
+        &mut s,
+        "radio_id",
+        serde_json::json!({"name": "North ID", "number": "5"}),
+    );
+    for (kind, item) in [
+        ("zone", zone),
+        ("talkgroup_list", list),
+        ("scan_list", scan),
+        ("talkgroup", tg),
+        ("radio_id", rid),
+    ] {
+        ok(
+            &mut s,
+            replace(kind, &[item.as_str()], "North", "South", true),
+        );
+    }
+    assert_eq!(names(&s, ItemKind::Zone), vec!["South zone"]);
+    assert_eq!(names(&s, ItemKind::TalkgroupList), vec!["South list"]);
+    assert_eq!(names(&s, ItemKind::ScanList), vec!["South scan"]);
+    assert_eq!(names(&s, ItemKind::Talkgroup), vec!["South TG"]);
+    assert_eq!(names(&s, ItemKind::RadioId), vec!["South ID"]);
+}
+
+#[test]
+fn replace_in_names_is_one_undo_step() {
+    let (mut s, ids) = session_with_names();
+    let all: Vec<&str> = ids.iter().map(Id::as_str).collect();
+    let before = s.codeplug().clone();
+    ok(&mut s, replace("channel", &all, "l", "L", false));
+    assert_ne!(s.codeplug(), &before);
+    assert!(s.undo());
+    assert_eq!(s.codeplug(), &before);
+    assert!(s.redo());
+    assert_eq!(
+        names(&s, ItemKind::Channel),
+        vec!["LocaL 1", "LocaL 2", "Wide"]
+    );
+    // As part of a batch it is atomic with the other edits.
+    let (mut s, ids) = session_with_names();
+    let before = s.codeplug().clone();
+    let batch = serde_json::json!({"op": "batch", "edits": [
+        replace("channel", &[ids[0].as_str()], "Local", "Near", true),
+        {"op": "set", "kind": "channel", "ids": [ids[2].as_str()], "field": "name", "value": "Far"}]});
+    ok(&mut s, batch);
+    assert_eq!(
+        names(&s, ItemKind::Channel),
+        vec!["Near 1", "local 2", "Far"]
+    );
+    assert!(s.undo());
+    assert_eq!(s.codeplug(), &before);
+}
+
+#[test]
+fn replace_in_names_refuses_everything_if_any_name_would_be_empty() {
+    let (mut s, ids) = session_with_names();
+    let all: Vec<&str> = ids.iter().map(Id::as_str).collect();
+    // "Wide" would become empty; "Local 1" would be renamed first, but nothing may change.
+    fails(
+        &mut s,
+        replace("channel", &all, "Wide", "", true),
+        Code::InvalidEdit,
+    );
+    let mut s2 = empty_session();
+    let a = add_channel(&mut s2, "Local 1", "146.52");
+    let b = add_channel(&mut s2, "Wide", "146.56");
+    fails(
+        &mut s2,
+        replace("channel", &[a.as_str(), b.as_str()], "Wide", " ", true),
+        Code::InvalidEdit,
+    );
+    // Only spaces left is empty too.
+    fails(
+        &mut s2,
+        replace("channel", &[b.as_str()], "Wide", "   ", false),
+        Code::InvalidEdit,
+    );
+    assert_eq!(names(&s2, ItemKind::Channel), vec!["Local 1", "Wide"]);
+    // The refusal names the item and says what to do.
+    let outcome = s2.apply(&edit(replace("channel", &[b.as_str()], "wide", "", false)));
+    let d = outcome.diagnostics.iter().next().unwrap();
+    assert!(d.message.contains("Wide"), "{}", d.message);
+    assert!(d.help.is_some());
+    assert_eq!(d.location.item.as_ref().unwrap().name, "Wide");
+}
+
+#[test]
+fn replace_in_names_refuses_line_breaks_and_empty_find() {
+    let (mut s, ids) = session_with_names();
+    let all: Vec<&str> = ids.iter().map(Id::as_str).collect();
+    fails(
+        &mut s,
+        replace("channel", &all, "Local", "a\nb", true),
+        Code::InvalidEdit,
+    );
+    fails(
+        &mut s,
+        replace("channel", &all, "", "x", true),
+        Code::InvalidEdit,
+    );
+    fails(
+        &mut s,
+        replace("channel", &all, "Wide", "\t", true),
+        Code::InvalidEdit,
+    );
+}
+
+#[test]
+fn replace_in_names_trims_and_skips_unchanged_names() {
+    let (mut s, ids) = session_with_names();
+    let all: Vec<&str> = ids.iter().map(Id::as_str).collect();
+    // Nothing contains it: no change, no undo step.
+    let steps_before = undo_steps(session_with_names().0);
+    let (_, diags) = ok(&mut s, replace("channel", &all, "zzz", "x", false));
+    assert!(diags.is_empty());
+    assert_eq!(undo_steps(s), steps_before);
+    // A name that would end in a space is trimmed, as when typing it.
+    let (mut s, ids) = session_with_names();
+    ok(
+        &mut s,
+        replace("channel", &[ids[0].as_str()], "1", "", true),
+    );
+    assert_eq!(names(&s, ItemKind::Channel)[0], "Local");
+    // Replacing text with itself changes nothing.
+    let (_, diags) = ok(
+        &mut s,
+        replace("channel", &[ids[0].as_str()], "Local", "Local", true),
+    );
+    assert!(diags.is_empty());
+}
+
+#[test]
+fn replace_in_names_validates_ids_and_kind() {
+    let (mut s, ids) = session_with_names();
+    fails(
+        &mut s,
+        replace("channel", &[ids[0].as_str(), "ghost"], "Local", "X", true),
+        Code::UnknownTarget,
+    );
+    fails(
+        &mut s,
+        replace("band", &[], "Local", "X", true),
+        Code::UnknownTarget,
+    );
+    // No ids: nothing to do.
+    let (_, diags) = ok(&mut s, replace("channel", &[], "Local", "X", true));
+    assert!(diags.is_empty());
+    assert_eq!(
+        names(&s, ItemKind::Channel),
+        vec!["Local 1", "local 2", "Wide"]
+    );
+}
+
 // --- undo and redo -----------------------------------------------------------------------------
 
 #[test]
@@ -2163,7 +2468,7 @@ fn random_edit(rng: &mut Rng, cp: &Codeplug) -> Edit {
             })
             .collect()
     };
-    match rng.below(10) {
+    match rng.below(11) {
         0 => {
             let mut values = std::collections::BTreeMap::new();
             for _ in 0..rng.below(5) {
@@ -2221,6 +2526,13 @@ fn random_edit(rng: &mut Rng, cp: &Codeplug) -> Edit {
             kind,
             ids: some_ids(rng),
             to: rng.below(40),
+        },
+        10 => Edit::ReplaceInNames {
+            kind,
+            ids: some_ids(rng),
+            find: ["a", "e", "Name", "1", " ", "zzz"][rng.below(6)].to_string(),
+            replace: ["", "b", "X", " ", "Name"][rng.below(5)].to_string(),
+            match_case: rng.below(2) == 0,
         },
         8 => {
             let mut order = ids_of_kind.clone();

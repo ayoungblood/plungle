@@ -3,9 +3,21 @@
 // edit; the answer (an EditorUpdate) is applied here in order, and listeners redraw what changed.
 // The page never edits a codeplug itself (R-EDIT-02).
 import type { Engine } from "../engine";
-import type { Applied, Edit, EditorUpdate, FieldInfo, ItemKind, ViewRow } from "../editor-types";
+import type { Applied, Edit, EditorUpdate, FieldInfo, ItemKind, MergeOptions, SelectResult, Selection, ViewRow } from "../editor-types";
 import type { Counts, Diagnostic, FileEntry, Severity } from "../types";
 import { ALL_KINDS } from "./kinds";
+
+/** One codeplug that went into the working copy: the one it started as, or one merged in later. */
+export interface SourceRecord {
+  role: "load" | "merge";
+  name: string;
+  /** Driver id the files were read as; null for a new codeplug. */
+  format: string | null;
+  /** What the source held (a new codeplug: nothing). */
+  counts: Counts;
+  /** Milliseconds since the epoch, from the page's clock. */
+  at: number;
+}
 
 /** What the page knows about where the working copy came from. */
 export interface SourceInfo {
@@ -18,6 +30,8 @@ export interface SourceInfo {
   files: FileEntry[];
   /** Detected encodings by file path (the T0001 messages), for display. */
   encodings: Map<string, string>;
+  /** The original load, then each merge (kept with the autosave; Undo of a merge does not remove its entry). */
+  sources: SourceRecord[];
 }
 
 export type StoreEvent =
@@ -32,6 +46,8 @@ export type StoreEvent =
   | { type: "rows"; kind: ItemKind; rows: ViewRow[]; removed: string[]; order: string[] | null }
   | { type: "validation" }
   | { type: "history" }
+  /** The list of sources changed (a merge). */
+  | { type: "sources" }
   /** An edit, undo, or redo changed the codeplug (not a check target or bandplan change). */
   | { type: "modified" }
   /** Saved or exported: nothing unsaved any more. */
@@ -56,7 +72,7 @@ const noCounts = (): SeverityCounts => ({ error: 0, warning: 0, info: 0 });
 
 export class EditorStore {
   isOpen = false;
-  source: SourceInfo = { name: "codeplug", format: null, origin: "new", files: [], encodings: new Map() };
+  source: SourceInfo = { name: "codeplug", format: null, origin: "new", files: [], encodings: new Map(), sources: [] };
   /** Changed since the last Save or Export download. */
   unsaved = false;
   canUndo = false;
@@ -180,6 +196,22 @@ export class EditorStore {
     return this.run(() => this.engine.call("apply", { edit }), { changesCodeplug: true, notify: true });
   }
 
+  /**
+   * Merges the staged codeplug (in the worker) as one undo step; the caller holds the page lock
+   * (a merge is a load), so it runs although the store is locked. `summarize` turns the merge report
+   * into the notice that is shown with Undo (the raw report can hold thousands of entries).
+   */
+  async merge(options: MergeOptions, summarize: (applied: Applied) => Applied): Promise<Applied> {
+    const applied = await this.run(() => this.engine.call("mergeStaged", { options }), { changesCodeplug: true, notify: false, whileLocked: true });
+    if (applied.ok) this.emit({ type: "applied", applied: summarize(applied) });
+    return applied;
+  }
+
+  addSource(record: SourceRecord): void {
+    this.source.sources.push(record);
+    this.emit({ type: "sources" });
+  }
+
   undo(): Promise<Applied> {
     return this.run(() => this.engine.call("undo", {}), { changesCodeplug: true, notify: false });
   }
@@ -203,6 +235,16 @@ export class EditorStore {
     return this.enqueue(() => this.engine.call("sortedIds", { kind, field, descending }));
   }
 
+  /** The ids a selection matches, or its diagnostics. Queued behind pending edits, so it sees them. */
+  select(selection: Selection): Promise<SelectResult> {
+    return this.enqueue(() => this.engine.call("select", { selection }));
+  }
+
+  /** Names of the bandplan's bands. */
+  bands(): Promise<string[]> {
+    return this.enqueue(() => this.engine.call("bands", {}));
+  }
+
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
     const result = this.tail.then(task, task);
     this.tail = result.catch(() => undefined);
@@ -214,11 +256,11 @@ export class EditorStore {
    * marks the copy unsaved). `notify`: its side effects get a notice with Undo, which is only right
    * for an edit, since Undo takes back the latest edit.
    */
-  private run(call: () => Promise<EditorUpdate>, { changesCodeplug, notify }: { changesCodeplug: boolean; notify: boolean }): Promise<Applied> {
+  private run(call: () => Promise<EditorUpdate>, { changesCodeplug, notify, whileLocked = false }: { changesCodeplug: boolean; notify: boolean; whileLocked?: boolean }): Promise<Applied> {
     const epoch = this.epoch;
     return this.enqueue(async () => {
       // Checked when the command's turn comes, so one queued behind a load never reaches the worker.
-      if (epoch !== this.epoch || (changesCodeplug && this.locked)) return STALE;
+      if (epoch !== this.epoch || (changesCodeplug && this.locked && !whileLocked)) return STALE;
       const update = await call();
       if (epoch !== this.epoch) return STALE;
       const applied = update.applied ?? { ok: true, created: [], diagnostics: [] };

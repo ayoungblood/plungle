@@ -5,10 +5,12 @@
 //! changed view rows (an `EditorUpdate`), and export runs on the codeplug held here.
 
 use plungle_core::bandplan::Bandplan;
-use plungle_core::diagnostics::{Diagnostic, Diagnostics, ItemKind};
+use plungle_core::diagnostics::{Diagnostic, Diagnostics, ItemKind, Outcome};
 use plungle_core::edit::{self, Edit, Session, ViewDelta};
 use plungle_core::json;
+use plungle_core::merge::{self, MergeOptions};
 use plungle_core::model::{Codeplug, Id};
+use plungle_core::select::Selection;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -23,6 +25,13 @@ const KINDS: [ItemKind; 6] = [
     ItemKind::TalkgroupList,
     ItemKind::RadioId,
 ];
+
+/// What `select` returns: the matching ids in codeplug order, or why nothing was selected.
+#[derive(Serialize)]
+struct SelectResult {
+    ids: Vec<Id>,
+    diagnostics: Diagnostics,
+}
 
 /// What one command (or bandplan/target change) did, apart from the view changes.
 #[derive(Serialize)]
@@ -183,6 +192,73 @@ impl EditorSession {
             .map(|k| self.session.sorted_ids(k, field, descending))
             .unwrap_or_default();
         to_json(&ids)
+    }
+
+    /// The ids a selection (`Selection` as JSON) matches, as `{ids, diagnostics}`. Unreadable or
+    /// invalid selections select nothing and say why; this never throws.
+    pub fn select(&self, selection_json: &str) -> String {
+        let outcome = match serde_json::from_str::<Selection>(selection_json) {
+            Ok(selection) => self.session.select(&selection),
+            Err(e) => {
+                let mut diagnostics = Diagnostics::new();
+                diagnostics
+                    .push(*internal(format!("the page sent an unreadable selection: {e}")).0);
+                Outcome {
+                    value: None,
+                    diagnostics,
+                }
+            }
+        };
+        to_json(&SelectResult {
+            ids: outcome.value.unwrap_or_default(),
+            diagnostics: outcome.diagnostics,
+        })
+    }
+
+    /// The names of the bandplan's bands (for the `band` criterion), as a JSON array.
+    pub fn bands(&self) -> String {
+        let names: Vec<&str> = self
+            .session
+            .bandplan()
+            .bands
+            .iter()
+            .map(|b| b.name.as_str())
+            .collect();
+        to_json(&names)
+    }
+
+    /// The items of `incoming` (another session, normally a staged import) that clash with this
+    /// working copy by kind and name, as a JSON array of `Conflict`. Changes nothing.
+    pub fn conflicts(&self, incoming: &EditorSession) -> String {
+        to_json(&merge::conflicts(
+            self.session.codeplug(),
+            incoming.session.codeplug(),
+        ))
+    }
+
+    /// Merges the codeplug of `incoming` into this working copy as one undo step
+    /// (`options_json` is a `MergeOptions`; "" = defaults). Returns an `EditorUpdate` whose
+    /// `applied.diagnostics` has the merge report; unreadable options change nothing.
+    pub fn merge(&mut self, incoming: &EditorSession, options_json: &str) -> String {
+        let options = if options_json.trim().is_empty() {
+            Ok(MergeOptions::default())
+        } else {
+            serde_json::from_str::<MergeOptions>(options_json)
+        };
+        let applied = match options {
+            Ok(options) => {
+                let outcome = self.session.merge(incoming.session.codeplug(), &options);
+                AppliedJson {
+                    ok: outcome.value.is_some(),
+                    created: outcome.value.map(|a| a.created).unwrap_or_default(),
+                    diagnostics: outcome.diagnostics,
+                }
+            }
+            Err(e) => AppliedJson::refused(
+                *internal(format!("the page sent unreadable merge options: {e}")).0,
+            ),
+        };
+        self.update_with(Some(applied))
     }
 
     /// Chooses the radio format whose limits validation checks ("" or `plungle_json` for

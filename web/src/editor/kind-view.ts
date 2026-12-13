@@ -14,6 +14,8 @@ import { openAddForm } from "./add-form";
 import { openBulkForm } from "./bulk-form";
 import { fieldBlock, openDialog } from "./dialogs";
 import { openGroupPicker, type GroupChoice } from "./group-picker";
+import { openReplaceDialog } from "./replace-dialog";
+import { openSelectDialog, type SelectAction } from "./select-dialog";
 import { ItemForm } from "./item-form";
 import { KindToolbar, type MoveTarget } from "./kind-toolbar";
 import { KIND_LABEL } from "./kinds";
@@ -79,6 +81,8 @@ export class KindView {
       move: (target) => this.moveSelected(target),
       addToGroup: (groupKind) => this.addToGroup(groupKind),
       filterChanged: () => this.applyOrder(),
+      selectMatching: () => void this.selectMatching(),
+      findReplace: () => this.findReplace(),
     });
     this.toolbar = this.bar.element;
 
@@ -121,6 +125,13 @@ export class KindView {
     this.updateSide();
 
     this.element = el("div", { class: "kind-view" }, this.toolbar, this.banner, el("div", { class: "kind-body" }, this.grid.element, this.side));
+    this.element.addEventListener("keydown", (e) => {
+      // Ctrl/Cmd+Shift+F opens Select matching (not from inside the item form or other dialogs).
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "f" && !(e.target as Element).closest("dialog")) {
+        e.preventDefault();
+        void this.selectMatching();
+      }
+    });
     this.applyOrder();
   }
 
@@ -365,6 +376,62 @@ export class KindView {
       if (choice.newName === "") return "Enter a name for the new group.";
       // One edit, so one undo step.
       return (await this.send({ op: "add", kind: groupKind, values: { name: choice.newName }, members: ids })).error;
+    });
+  }
+
+  // ---- Select matching, find and replace ---------------------------------------------------------
+
+  private async selectMatching(): Promise<void> {
+    const { store, kind } = this;
+    // The bandplan can change between visits to the dialog, so ask each time.
+    const bands = kind === "channel" ? await this.host.guard(() => store.bands()) : [];
+    if (!bands) return;
+    openSelectDialog({
+      kind,
+      singular: this.singular,
+      fields: store.fields[kind],
+      total: store.order(kind).length,
+      bands,
+      options: (referred) => this.referenceOptions(referred),
+      select: (selection) => this.host.guard(() => store.select(selection)),
+      hiddenBy: (ids) => {
+        const shown = new Set(this.visible);
+        return ids.filter((id) => !shown.has(id)).length;
+      },
+      apply: (ids, action) => this.applySelection(ids, action),
+    });
+  }
+
+  /** Select, add to the selection, or show only the ids (a snapshot: later edits do not change it). */
+  private applySelection(ids: string[], action: SelectAction): void {
+    const n = plural(ids.length, this.singular);
+    if (action === "only") {
+      this.bar.filter.showOnly(ids);
+      this.host.setStatus(`Showing only ${n}. Clear filter shows all again.`);
+      this.grid.focus();
+      return;
+    }
+    // Rows the filter hides cannot be selected, so the filter goes first (the dialog says so).
+    if (ids.some((id) => !this.visible.includes(id))) this.bar.filter.clear();
+    const before = action === "add" ? this.grid.getSelection() : [];
+    this.grid.select([...new Set([...before, ...ids])]);
+    this.host.setStatus(action === "add" ? `Added ${n} to the selection (${this.grid.getSelection().length} selected).` : `Selected ${n}.`);
+    const first = ids[0];
+    if (first !== undefined) this.grid.scrollToId(first);
+    this.grid.focus();
+  }
+
+  private findReplace(): void {
+    const named = (ids: string[]) => ids.map((id) => ({ id, name: this.store.getRow(this.kind, id)?.values["name"] ?? "" }));
+    openReplaceDialog({
+      kind: this.kind,
+      singular: this.singular,
+      selected: named(this.selectedIds()),
+      visible: named(this.visible),
+      replace: async ({ ids, find, replace, matchCase }) => {
+        const { error } = await this.send({ op: "replace_in_names", kind: this.kind, ids, find, replace, match_case: matchCase });
+        return error;
+      },
     });
   }
 

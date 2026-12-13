@@ -110,12 +110,16 @@ impl ViewRow {
 pub(crate) struct Context<'a> {
     names: HashMap<(ItemKind, &'a Id), &'a str>,
     zones_of: HashMap<&'a Id, Vec<&'a str>>,
-    talkgroup_uses: HashMap<&'a Id, usize>,
+    /// How many items refer to each talkgroup, scan list, and talkgroup list.
+    uses: HashMap<(ItemKind, &'a Id), usize>,
 }
 
 impl<'a> Context<'a> {
     pub fn new(cp: &'a Codeplug) -> Self {
         let mut names = HashMap::new();
+        for c in &cp.channels {
+            names.insert((ItemKind::Channel, &c.id), c.name.as_str());
+        }
         for s in &cp.scan_lists {
             names.insert((ItemKind::ScanList, &s.id), s.name.as_str());
         }
@@ -134,23 +138,29 @@ impl<'a> Context<'a> {
                 zones_of.entry(c).or_default().push(z.name.as_str());
             }
         }
-        let mut talkgroup_uses: HashMap<&Id, usize> = HashMap::new();
+        let mut uses: HashMap<(ItemKind, &Id), usize> = HashMap::new();
         for c in &cp.channels {
-            if let Mode::Dmr(dmr) = &c.mode
-                && let Some(t) = &dmr.talkgroup
-            {
-                *talkgroup_uses.entry(t).or_default() += 1;
+            if let Mode::Dmr(dmr) = &c.mode {
+                if let Some(t) = &dmr.talkgroup {
+                    *uses.entry((ItemKind::Talkgroup, t)).or_default() += 1;
+                }
+                if let Some(l) = &dmr.talkgroup_list {
+                    *uses.entry((ItemKind::TalkgroupList, l)).or_default() += 1;
+                }
+            }
+            if let Some(s) = &c.scan.scan_list {
+                *uses.entry((ItemKind::ScanList, s)).or_default() += 1;
             }
         }
         for l in &cp.talkgroup_lists {
             for t in &l.talkgroups {
-                *talkgroup_uses.entry(t).or_default() += 1;
+                *uses.entry((ItemKind::Talkgroup, t)).or_default() += 1;
             }
         }
         Context {
             names,
             zones_of,
-            talkgroup_uses,
+            uses,
         }
     }
 
@@ -166,8 +176,9 @@ impl<'a> Context<'a> {
             .unwrap_or_default()
     }
 
-    pub fn talkgroup_uses(&self, talkgroup: &Id) -> usize {
-        self.talkgroup_uses.get(talkgroup).copied().unwrap_or(0)
+    /// The number of channels (and, for talkgroups, receive group lists) referring to the item.
+    pub fn uses(&self, kind: ItemKind, id: &Id) -> usize {
+        self.uses.get(&(kind, id)).copied().unwrap_or(0)
     }
 }
 
@@ -192,7 +203,8 @@ pub(crate) fn item_values(
             .map(|z| {
                 (
                     z.id.clone(),
-                    all(&|i| access::list_value(z, z.channels.len(), i)),
+                    // Zones have no "used by" column.
+                    all(&|i| access::list_value(z, z.channels.len(), 0, i)),
                 )
             })
             .collect(),
@@ -202,7 +214,10 @@ pub(crate) fn item_values(
             .map(|s| {
                 (
                     s.id.clone(),
-                    all(&|i| access::list_value(s, s.channels.len(), i)),
+                    all(&|i| {
+                        let uses = ctx.uses(ItemKind::ScanList, &s.id);
+                        access::list_value(s, s.channels.len(), uses, i)
+                    }),
                 )
             })
             .collect(),
@@ -217,7 +232,10 @@ pub(crate) fn item_values(
             .map(|l| {
                 (
                     l.id.clone(),
-                    all(&|i| access::list_value(l, l.talkgroups.len(), i)),
+                    all(&|i| {
+                        let uses = ctx.uses(ItemKind::TalkgroupList, &l.id);
+                        access::list_value(l, l.talkgroups.len(), uses, i)
+                    }),
                 )
             })
             .collect(),

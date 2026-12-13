@@ -149,6 +149,7 @@ One page: a codeplug area at the top with *Load* and *Export* tabs, the codeplug
 4. **Editor**: tabs for the codeplug (Codeplug Editor below).
 
 * Settings: bandplan override (upload, reset, download default), default encodings, saved working copy (discard), and the theme.
+* Phase 7 adds merging in the Load tab and "Select matching…" and "Find and replace…" in the editor (Filtering and Selection, Merging).
 * Conversion runs in a Web Worker so large codeplugs don't freeze the page; the wasm module is loaded lazily and cached by the browser.
 * Diagnostics and the conversion report can be downloaded as text/CSV for bug reports.
 * A persistent notice states that the user must verify the codeplug and their license privileges.
@@ -213,14 +214,39 @@ After each change (debounced), the page stores the working copy as plungle JSON 
 
 ## CLI
 
-* `plungle models` (list drivers and capabilities), `parse`, `generate`, `convert` (CPS → CPS in one step), `validate`, `merge`.
+* `plungle models` (list drivers and capabilities), `parse`, `generate`, `convert` (CPS → CPS in one step), `validate`, `merge` (Merging).
 * Input: directory, zip, or single file. Output: directory or zip for multi-file packages (chosen by `.zip` extension), file or stdout for JSON.
-* `--bandplan`, `--encoding <file-glob>=<encoding>`, `--format`, `--diagnostics <human|json>`, `--deny-warnings`, `-q`, `-v`. No `--filter`: filtering is redesigned for the web UI (below).
+* `--bandplan`, `--encoding <file-glob>=<encoding>`, `--format`, `--diagnostics <human|json>`, `--deny-warnings`, `-q`, `-v`. No `--filter`; instead `--select <file.json>` keeps the items a selection matches (Filtering and Selection).
 * Exit codes: 0 success, 1 completed with errors, 2 usage error, 70 internal error. With `--deny-warnings`, warnings also exit 1.
 
 ## Filtering and Selection
 
-The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. Filtering will be driven by the web UI, so the core gets a **typed selection model** instead of a string syntax: a serializable list of criteria (item kind, position range, name pattern, mode, band, zone membership, ...) combined with AND/OR, evaluated against a codeplug to produce a set of item IDs. The same model later drives "select matching" in the editor. Removing items through a selection reports the references it breaks. The editor (Phase 6) starts with explicit selection (rows the user picks). The CLI may accept a selection as a JSON file if it turns out to be useful; no text syntax is planned.
+The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. The core has a **typed selection model** instead (`plungle-core/src/select.rs`), serializable as JSON and evaluated against a codeplug (and the active bandplan) to produce item IDs in codeplug order.
+
+```json
+{ "kind": "channel",
+  "match": { "all": [
+    { "field": { "field": "mode", "op": "is", "value": "dmr" } },
+    { "band": "Amateur 70cm" },
+    { "not": { "member_of": { "kind": "zone", "id": "local" } } } ] } }
+```
+
+* Criteria: `field` (any editor field from the field schema, compared by its typed value: `is`, `is_not`, `contains`, `matches` (wildcards `*` and `?`, case-insensitive), `less`, `greater`, `between` (with `value2`), `empty`, `not_empty`), `position` (1-based range), `band` (channel RX frequency inside a bandplan band, by name), `member_of` (a channel in a zone or scan list, a talkgroup in a talkgroup list; without `id`: in any), and the combinators `all`, `any`, `not`. A selection names one item kind.
+* Unknown fields, operators that don't fit the field type, and values that don't parse are diagnostics (prefix `Q`), never panics; a selection with errors selects nothing.
+* **Keeping a selection** (`select::keep`): removes every item of the kind that is not selected, plus all references to the removed items, reporting each broken reference (R-CONV-06). The CLI uses it for `--select`.
+* Web: "Select matching…" in the editor builds a selection with a form (criteria rows, All/Any, Not per row), previews the count, and then selects the matching rows or shows only them.
+* **Find and replace in names**: an `Edit::ReplaceInNames { kind, ids, find, replace, match_case }` (plain text, not regular expressions), one undo step; names that would become empty are refused; every renamed item is reported.
+
+## Merging
+
+`plungle-core/src/merge.rs` combines codeplugs in order into a new codeplug:
+
+* Items of later codeplugs are appended after those of earlier ones, kind by kind. Their IDs are re-allocated where they collide, and every reference inside the later codeplug is rewritten to match.
+* A **conflict** is an item whose kind and name (case-insensitive, ignoring surrounding spaces) match an item already in the result. Identical items (same content apart from ID and provenance) are merged silently into the existing one with an info. Otherwise the resolution decides: `keep_existing` (first wins, the default and the CLI default; references in the later codeplug are pointed at the existing item), `keep_both` (the later item is added with a unique name, "Name 2"), or `replace` (the later item's content replaces the existing item in place, keeping its ID, so references to it stay valid), or, for zones, scan lists, and talkgroup lists, `combine` (one list with the existing members followed by the new ones). Each conflict is reported (prefix `M`) with the resolution taken.
+* `merge::conflicts(base, incoming)` lists the conflicts so a front-end can ask the user; `merge::merge(base, incoming, &MergeOptions { default, per_item })` performs it. Codeplug-level extras are kept from the first codeplug.
+* Editing: `Session::merge(incoming, options)` merges into the working copy as one undo step.
+* Web: when a codeplug is open, loading files in the Load tab offers **Replace** or **Merge into the working copy**. Merging imports the files into a staging codeplug in the worker, shows the conflicts in a table (kind, name, existing vs. incoming summary, a resolution per row, and a default for all), and then merges. The Load tab lists every source merged into the working copy (name, format, counts).
+* CLI: `plungle merge [--on-conflict keep-existing|keep-both|replace] <input>... [-o <output>]`: inputs are CPS exports or plungle JSON (formats auto-detected, or `--from` per run); the result is plungle JSON on stdout or the given path (R-MERGE-01).
 
 ## Phases
 
@@ -239,7 +265,14 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. Filtering will be d
    6. Accessibility and phone-width pass, performance check on a generated 4000-channel codeplug (an edit is reflected within 100 ms on a mid-range laptop; scrolling stays smooth), user docs (`docs/editor.md`: workflows and shortcuts; README), manual browser checklist in `web/README.md`.
 
    Exit: a fixture can be loaded, edited with every command through keyboard alone, saved, restored after a reload, and exported; all checks pass; wasm size growth recorded in CONTINUITY.md.
-7. **Selection and merge**: the selection model (Filtering and Selection) and `merge` in the core, CLI parity with legacy for the three focus drivers confirmed.
+7. **Selection and merge** (done 2026-12-13; web verified in headless Chrome only; wasm 624 KB gzipped) (Filtering and Selection, Merging), in order:
+   1. Core: selection model, `select::keep`, `Edit::ReplaceInNames`, `merge::conflicts`/`merge::merge`, `Session::merge`; `Q` and `M` diagnostics. Tests: every criterion and operator on the fixtures, malformed selections, keep reports broken references and leaves every reference resolvable, merge of each fixture with itself (all identical) and with the others, each resolution, reference rewriting, one undo step.
+   2. CLI: `merge`, `--select <file.json>` (repeatable) on `parse`, `convert`, and `generate`; parity with legacy (`parse`/`generate`/`convert`/`merge`, the filter use cases) checked for the three focus drivers and recorded in CONTINUITY.md.
+   3. Wasm and worker: selection evaluation, find and replace, staging import, conflicts, merge.
+   4. Web: "Select matching…", "Find and replace…", merge in the Load tab with the conflict table and the source list.
+   5. Docs (`docs/selection.md` for the selection JSON, `docs/editor.md`, README CLI usage, diagnostics), browser check.
+
+   Exit: a selection JSON written by hand selects the expected items in the CLI and the editor; two fixtures merge in the web page with per-item conflict choices and undo; all checks pass.
 8. **More drivers**: qdmr native YAML (covers many radios, and RadioFoundry's editor format), RadioFoundry (via qdmr YAML until its native format exists; then a dedicated driver), and `ailunce_hd1` ported from legacy. Each with docs, fixtures, and tests.
 9. **Polish and release**: default bandplan review against FCC sources, accessibility pass, browser matrix, fuzzing the parsers, README rewrite, GitHub Pages deployment, first public release of the web page and CLI binaries. `legacy/` stays (excluded from the workspace) until the deprioritized drivers are ported or dropped.
 
@@ -296,6 +329,13 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. Filtering will be d
 * Sorting a column sorts the view; making it the codeplug order is an explicit action.
 * The editor uses explicit selection; criteria-based selection waits for the Phase 7 selection model.
 * Setting a channel's RX frequency keeps its offset (TX moves with it, reported with Undo); TX or Offset change the split. Actions apply only to visible rows: filtering drops hidden rows from the selection. A bulk edit is one `batch` edit (one undo step).
+
+## Decisions (2026-12-12, before Phase 7)
+
+* Criteria selection in the editor, find and replace in names, and merging in the web page (with per-item conflict resolution) are promoted from BACKLOG.md into Phase 7.
+* Name patterns use wildcards (`*`, `?`), not regular expressions (no `regex` dependency, simpler for users); find and replace is plain text.
+* Merge conflicts are by kind and name; identical items merge silently; resolutions are keep existing (default), keep both, replace, or combine (lists only).
+* The CLI gets `--select <file.json>` as the replacement for the legacy `--filter`.
 
 ## Open Questions
 

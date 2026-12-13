@@ -10,8 +10,8 @@ import init, {
   version,
 } from "./pkg/plungle_wasm.js";
 import type { EditorUpdate } from "./editor-types";
-import type { Calls, Op, Request, Response } from "./protocol";
-import type { DriverInfo, ExportResponse } from "./types";
+import type { Calls, NamedFile, Op, Request, Response } from "./protocol";
+import type { DriverInfo, ExportResponse, ImportOptions } from "./types";
 
 // A Rust panic is written to console.error by the panic hook just before the wasm instance
 // traps. Remember the last few messages so the bug report can include the panic text.
@@ -37,8 +37,17 @@ class InputError extends Error {}
 let session: EditorSession | null = null;
 
 function replaceSession(next: EditorSession): void {
+  discardStaged(); // its conflicts were computed against the old working copy
   session?.free();
   session = next;
+}
+
+// At most one incoming codeplug waits here for `mergeStaged` (an import that was not installed).
+let staged: EditorSession | null = null;
+
+function discardStaged(): void {
+  staged?.free();
+  staged = null;
 }
 
 function current(): EditorSession {
@@ -59,29 +68,66 @@ function install(result: SessionResult): EditorUpdate | null {
   }
 }
 
+/** Reads the files into an `Upload` and imports them; the caller owns (and must free) the result. */
+async function runImport(files: NamedFile[], options: ImportOptions, bandplan: string): Promise<SessionResult> {
+  const upload = new Upload();
+  try {
+    for (const { name, file } of files) {
+      let bytes: Uint8Array;
+      try {
+        bytes = new Uint8Array(await file.arrayBuffer());
+      } catch (e) {
+        throw new InputError(`Could not read "${name}": ${e instanceof Error ? e.message : String(e)}`);
+      }
+      upload.add_file(name, bytes);
+    }
+    return upload.import(JSON.stringify(options), bandplan);
+  } finally {
+    upload.free();
+  }
+}
+
 type Handlers = { [K in Op]: (args: Calls[K]["args"]) => Promise<Calls[K]["result"]> | Calls[K]["result"] };
 
 const handlers: Handlers = {
   init: () => ({ version: version(), formats: JSON.parse(formats()) as DriverInfo[] }),
 
   async import({ files, options, bandplan }) {
-    const upload = new Upload();
+    const result = await runImport(files, options, bandplan);
     try {
-      for (const { name, file } of files) {
-        let bytes: Uint8Array;
-        try {
-          bytes = new Uint8Array(await file.arrayBuffer());
-        } catch (e) {
-          throw new InputError(`Could not read "${name}": ${e instanceof Error ? e.message : String(e)}`);
-        }
-        upload.add_file(name, bytes);
-      }
-      const result = upload.import(JSON.stringify(options), bandplan);
-      const response = JSON.parse(result.meta());
-      return { ...response, update: install(result) };
-    } finally {
-      upload.free();
+      return { ...JSON.parse(result.meta()), update: install(result) };
+    } catch (e) {
+      result.free();
+      throw e;
     }
+  },
+
+  async stageImport({ files, options, bandplan }) {
+    const open = current();
+    const result = await runImport(files, options, bandplan);
+    try {
+      const response = JSON.parse(result.meta());
+      const next = result.take_session();
+      discardStaged();
+      if (!next) return { ...response, conflicts: [] };
+      staged = next;
+      return { ...response, conflicts: JSON.parse(open.conflicts(next)) };
+    } finally {
+      result.free();
+    }
+  },
+
+  discardStaged() {
+    discardStaged();
+    return null;
+  },
+
+  mergeStaged({ options }) {
+    const open = current();
+    if (!staged) throw new InputError("There is no staged codeplug to merge. Load files to merge first.");
+    const update = JSON.parse(open.merge(staged, JSON.stringify(options)));
+    discardStaged();
+    return update;
   },
 
   newEmpty({ bandplan }) {
@@ -100,6 +146,8 @@ const handlers: Handlers = {
   apply: ({ edit }) => JSON.parse(current().apply(JSON.stringify(edit))),
   undo: () => JSON.parse(current().undo()),
   redo: () => JSON.parse(current().redo()),
+  select: ({ selection }) => JSON.parse(current().select(JSON.stringify(selection))),
+  bands: () => JSON.parse(current().bands()),
   sortedIds: ({ kind, field, descending }) => JSON.parse(current().sorted_ids(kind, field, descending)),
   setCheckTarget: ({ target }) => JSON.parse(current().set_check_target(target ?? "")),
   setBandplan: ({ bandplan }) => JSON.parse(current().set_bandplan(bandplan)),

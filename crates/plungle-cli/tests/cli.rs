@@ -1,6 +1,7 @@
 //! End-to-end tests: run the `plungle` binary and check its output and exit status.
 //!
-//! Only the `plungle_json` format is used, so these tests don't depend on any driver.
+//! Most tests use only the `plungle_json` format, so they don't depend on any driver; the merge and
+//! `--select` tests at the end also read fixtures (OpenGD77 and CHIRP).
 
 // Tests may unwrap: a failure is the point. (clippy.toml only covers `#[test]` functions, not the
 // helper functions in this file.)
@@ -511,5 +512,353 @@ fn refuses_to_overwrite_an_existing_file_or_zip_without_force() {
         fs::read_to_string(&single)
             .unwrap()
             .contains("plungle_format")
+    );
+}
+
+// --- merge and --select ------------------------------------------------------------------------
+
+fn fixture(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(path)
+}
+
+/// Like [`SMALL_CODEPLUG`], but the channel "Calling" is on 146.58 MHz (a conflict with it) and
+/// there is a second channel, "Extra", in the same-named zone "Local".
+const CONFLICTING_CODEPLUG: &str = r#"{
+  "plungle_format": 1,
+  "channels": [
+    {"id": "calling", "name": "Calling", "rx_frequency": 146580000,
+     "tx_frequency": 146580000, "mode": "fm", "bandwidth": 25000},
+    {"id": "extra", "name": "Extra", "rx_frequency": 146550000,
+     "tx_frequency": 146550000, "mode": "fm", "bandwidth": 25000}
+  ],
+  "zones": [{"id": "local", "name": "Local", "channels": ["extra"]}]
+}"#;
+
+/// Parses the plungle JSON on stdout of a successful command.
+fn codeplug_on_stdout(output: &Output) -> serde_json::Value {
+    assert_eq!(exit_code(output), 0, "{}", stderr(output));
+    serde_json::from_str(&stdout(output)).unwrap()
+}
+
+/// The `name` of each item of `list` ("channels", "zones", ...).
+fn names(codeplug: &serde_json::Value, list: &str) -> Vec<String> {
+    codeplug[list]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn merge_combines_a_folder_and_a_file_to_stdout() {
+    let opengd77 = fixture("opengd77_rt3s/basic");
+    let chirp = fixture("chirp_generic/basic.csv");
+
+    let one = codeplug_on_stdout(&plungle(&["parse", "opengd77_rt3s", arg(&opengd77)]));
+    let two = codeplug_on_stdout(&plungle(&["parse", "chirp_generic", arg(&chirp)]));
+    let out = plungle(&["merge", arg(&opengd77), arg(&chirp)]);
+    let merged = codeplug_on_stdout(&out);
+
+    // Items of the first input come first, then those of the second (no names are shared).
+    let mut expected = names(&one, "channels");
+    expected.extend(names(&two, "channels"));
+    assert_eq!(names(&merged, "channels"), expected);
+    assert_eq!(names(&merged, "zones"), names(&one, "zones"));
+    assert_eq!(names(&merged, "talkgroups"), names(&one, "talkgroups"));
+
+    // The formats are detected per input, and each input's problems say where they came from.
+    let err = stderr(&out);
+    assert!(
+        err.contains("detected format opengd77_rt3s (OpenGD77 CPS), chirp_generic"),
+        "{err}"
+    );
+    assert!(err.contains(arg(&opengd77)), "{err}");
+    assert!(err.contains(arg(&chirp)), "{err}");
+    assert!(err.contains("merged 2 input(s)"), "{err}");
+}
+
+#[test]
+fn merge_writes_a_file_and_refuses_to_overwrite_it() {
+    let dir = TempDir::new("merge-output");
+    let one = dir.write("one.json", SMALL_CODEPLUG);
+    let two = dir.write("two.json", CONFLICTING_CODEPLUG);
+    let result = dir.path("merged.json");
+
+    let out = plungle(&["merge", arg(&one), arg(&two), "-o", arg(&result)]);
+    assert_eq!(exit_code(&out), 0, "{}", stderr(&out));
+    assert_eq!(stdout(&out), "");
+    let merged: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&result).unwrap()).unwrap();
+    assert_eq!(names(&merged, "channels"), ["Calling", "Extra"]);
+
+    let out = plungle(&["merge", arg(&one), arg(&two), "-o", arg(&result)]);
+    assert_eq!(exit_code(&out), 1);
+    assert!(stderr(&out).contains("already exists"), "{}", stderr(&out));
+    let out = plungle(&["merge", arg(&one), arg(&two), "-o", arg(&result), "--force"]);
+    assert_eq!(exit_code(&out), 0, "{}", stderr(&out));
+}
+
+#[test]
+fn merge_on_conflict_chooses_what_happens_to_a_same_named_item() {
+    let dir = TempDir::new("merge-conflict");
+    let one = dir.write("one.json", SMALL_CODEPLUG);
+    let two = dir.write("two.json", CONFLICTING_CODEPLUG);
+    let run = |how: &[&str]| {
+        let mut args = vec!["merge", arg(&one), arg(&two)];
+        args.extend_from_slice(how);
+        plungle(&args)
+    };
+    let calling_rx =
+        |codeplug: &serde_json::Value| codeplug["channels"][0]["rx_frequency"].as_u64().unwrap();
+
+    // The default is keep-existing: the first "Calling" stays, with a warning.
+    let out = run(&[]);
+    assert!(stderr(&out).contains("M0002"), "{}", stderr(&out));
+    let merged = codeplug_on_stdout(&out);
+    assert_eq!(names(&merged, "channels"), ["Calling", "Extra"]);
+    assert_eq!(calling_rx(&merged), 146_520_000);
+    // The zone "Local" is a conflict as well: keeping the existing one drops the new members.
+    assert_eq!(names(&merged, "zones"), ["Local"]);
+    assert_eq!(merged["zones"][0]["channels"].as_array().unwrap().len(), 1);
+
+    let merged = codeplug_on_stdout(&run(&["--on-conflict", "keep-existing"]));
+    assert_eq!(calling_rx(&merged), 146_520_000);
+
+    let merged = codeplug_on_stdout(&run(&["--on-conflict", "keep-both"]));
+    assert_eq!(
+        names(&merged, "channels"),
+        ["Calling", "Calling 2", "Extra"]
+    );
+    assert_eq!(names(&merged, "zones"), ["Local", "Local 2"]);
+
+    let merged = codeplug_on_stdout(&run(&["--on-conflict", "replace"]));
+    assert_eq!(names(&merged, "channels"), ["Calling", "Extra"]);
+    assert_eq!(calling_rx(&merged), 146_580_000);
+
+    let out = run(&["--on-conflict", "combine"]);
+    let merged = codeplug_on_stdout(&out);
+    assert_eq!(merged["zones"][0]["channels"].as_array().unwrap().len(), 2);
+
+    let out = run(&["--on-conflict", "bogus"]);
+    assert_eq!(exit_code(&out), 2);
+}
+
+#[test]
+fn merge_of_the_fixtures_works_with_every_resolution() {
+    let opengd77 = fixture("opengd77_rt3s/basic");
+    let chirp = fixture("chirp_generic/basic.csv");
+    for how in ["keep-existing", "keep-both", "replace", "combine"] {
+        let out = plungle(&[
+            "merge",
+            arg(&opengd77),
+            arg(&chirp),
+            arg(&opengd77),
+            "--on-conflict",
+            how,
+        ]);
+        // The repeated folder is identical to the first one: merged without a conflict.
+        let merged = codeplug_on_stdout(&out);
+        assert_eq!(merged["channels"].as_array().unwrap().len(), 38, "{how}");
+    }
+}
+
+#[test]
+fn merge_names_the_input_that_cannot_be_read() {
+    let dir = TempDir::new("merge-bad-input");
+    let good = dir.write("good.json", SMALL_CODEPLUG);
+    let bad = dir.write("bad.json", "this is not a codeplug");
+    let out = plungle(&["merge", "--from", "plungle_json", arg(&good), arg(&bad)]);
+    assert_eq!(exit_code(&out), 1);
+    assert_eq!(stdout(&out), "", "nothing is written when an input fails");
+    assert!(stderr(&out).contains(arg(&bad)), "{}", stderr(&out));
+
+    let out = plungle(&["merge", arg(&good), "/no/such/input"]);
+    assert_eq!(exit_code(&out), 1);
+    assert!(stderr(&out).contains("input not found"), "{}", stderr(&out));
+
+    // At least one input is required; a single input is just read and rewritten.
+    assert_eq!(exit_code(&plungle(&["merge"])), 2);
+    let out = plungle(&["merge", arg(&good)]);
+    assert_eq!(names(&codeplug_on_stdout(&out), "channels"), ["Calling"]);
+}
+
+/// A selection that keeps the DMR channels.
+const DMR_ONLY: &str = r#"{"kind": "channel",
+  "match": {"field": {"field": "mode", "op": "is", "value": "dmr"}}}"#;
+
+#[test]
+fn select_on_parse_keeps_only_the_matching_items() {
+    let dir = TempDir::new("select-parse");
+    let selection = dir.write("dmr.json", DMR_ONLY);
+    let input = fixture("opengd77_rt3s/basic");
+
+    let all = codeplug_on_stdout(&plungle(&["parse", "opengd77_rt3s", arg(&input)]));
+    let out = plungle(&[
+        "parse",
+        "opengd77_rt3s",
+        arg(&input),
+        "--select",
+        arg(&selection),
+    ]);
+    let kept = codeplug_on_stdout(&out);
+
+    let dmr: Vec<&serde_json::Value> = all["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["mode"] == "dmr")
+        .collect();
+    assert!(!dmr.is_empty() && dmr.len() < all["channels"].as_array().unwrap().len());
+    assert_eq!(kept["channels"].as_array().unwrap().len(), dmr.len());
+    assert!(
+        kept["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["mode"] == "dmr")
+    );
+    // Zones lose the removed channels; the report says so.
+    for zone in kept["zones"].as_array().unwrap() {
+        for id in zone["channels"].as_array().unwrap() {
+            assert!(
+                kept["channels"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["id"] == *id)
+            );
+        }
+    }
+    assert!(stderr(&out).contains("Q0008"), "{}", stderr(&out));
+    assert!(
+        stderr(&out).contains(&format!("wrote {} channel", dmr.len())),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn select_applies_in_order_and_works_on_generate_convert_and_merge() {
+    let dir = TempDir::new("select-all");
+    let input = dir.write("in.json", CONFLICTING_CODEPLUG);
+    let by_name = dir.write(
+        "extra.json",
+        r#"{"kind": "channel", "match": {"field": {"field": "name", "op": "is", "value": "Extra"}}}"#,
+    );
+    let none_left = dir.write(
+        "calling.json",
+        r#"{"kind": "channel", "match": {"field": {"field": "name", "op": "is", "value": "Calling"}}}"#,
+    );
+
+    // convert (plungle JSON -> plungle JSON)
+    let result = dir.path("out.json");
+    let out = plungle(&[
+        "convert",
+        "auto",
+        "plungle_json",
+        arg(&input),
+        arg(&result),
+        "--select",
+        arg(&by_name),
+    ]);
+    assert_eq!(exit_code(&out), 0, "{}", stderr(&out));
+    let kept: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&result).unwrap()).unwrap();
+    assert_eq!(names(&kept, "channels"), ["Extra"]);
+
+    // generate
+    let result = dir.path("gen.json");
+    let out = plungle(&[
+        "generate",
+        "plungle_json",
+        arg(&input),
+        arg(&result),
+        "--select",
+        arg(&by_name),
+    ]);
+    assert_eq!(exit_code(&out), 0, "{}", stderr(&out));
+    assert!(!fs::read_to_string(&result).unwrap().contains("Calling"));
+
+    // merge: the selection applies to the merged result, and several selections apply in order
+    // (the second finds nothing left to keep).
+    let small = dir.write("small.json", SMALL_CODEPLUG);
+    let out = plungle(&["merge", arg(&small), arg(&input), "--select", arg(&by_name)]);
+    assert_eq!(names(&codeplug_on_stdout(&out), "channels"), ["Extra"]);
+    let out = plungle(&[
+        "merge",
+        arg(&small),
+        arg(&input),
+        "--select",
+        arg(&by_name),
+        "--select",
+        arg(&none_left),
+    ]);
+    assert!(names(&codeplug_on_stdout(&out), "channels").is_empty());
+}
+
+#[test]
+fn bad_selection_files_stop_the_command_with_a_message() {
+    let dir = TempDir::new("select-bad");
+    let input = dir.write("in.json", SMALL_CODEPLUG);
+    let result = dir.path("out.json");
+    let run = |selection: &Path| {
+        plungle(&[
+            "parse",
+            "plungle_json",
+            arg(&input),
+            arg(&result),
+            "--select",
+            arg(selection),
+        ])
+    };
+
+    // Not JSON, a misspelled key, and a missing file are command-line errors (exit 1, like a
+    // bad --bandplan) that name the file; nothing is written.
+    let garbage = dir.write("garbage.json", "not json");
+    let out = run(&garbage);
+    assert_eq!(exit_code(&out), 1);
+    assert!(
+        stderr(&out).contains("garbage.json is not a valid selection"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(
+        stderr(&out).contains("docs/selection.md"),
+        "{}",
+        stderr(&out)
+    );
+
+    let misspelled = dir.write("typo.json", r#"{"kind": "channel", "mach": {"all": []}}"#);
+    let out = run(&misspelled);
+    assert_eq!(exit_code(&out), 1);
+    assert!(
+        stderr(&out).contains("not a valid selection"),
+        "{}",
+        stderr(&out)
+    );
+
+    let out = run(&dir.path("missing.json"));
+    assert_eq!(exit_code(&out), 1);
+    assert!(
+        stderr(&out).contains("could not read the selection file"),
+        "{}",
+        stderr(&out)
+    );
+
+    // A well-formed selection with a problem (unknown field) is reported with its Q code.
+    let unknown = dir.write(
+        "unknown.json",
+        r#"{"kind": "channel", "match": {"field": {"field": "colour", "op": "is", "value": "1"}}}"#,
+    );
+    let out = run(&unknown);
+    assert_eq!(exit_code(&out), 1);
+    assert!(stderr(&out).contains("Q0001"), "{}", stderr(&out));
+    assert!(stderr(&out).contains("unknown.json"), "{}", stderr(&out));
+    assert!(
+        !result.exists(),
+        "nothing is written when the selection is rejected"
     );
 }

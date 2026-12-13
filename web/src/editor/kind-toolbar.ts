@@ -17,6 +17,8 @@ export interface ToolbarActions {
   move(target: MoveTarget): void;
   addToGroup(groupKind: ItemKind): void;
   filterChanged(): void;
+  selectMatching(): void;
+  findReplace(): void;
 }
 
 /** Where selected items can be added, by kind of item. */
@@ -61,6 +63,8 @@ export class KindToolbar {
     const remove = button("Delete", actions.remove, "Delete (Delete key); the notice that follows offers Undo");
     const edit = button("Edit selected...", actions.edit, "Set a field on all selected items");
     this.openButton = button("Open", actions.open, "Open the form of the selected (or focused) item", false);
+    const selectMatching = button("Select matching...", actions.selectMatching, "Select items by criteria (Ctrl/Cmd+Shift+F)", false);
+    const findReplace = button("Find and replace...", actions.findReplace, `Replace text in ${label.singular} names`, false);
     const groupButtons = (GROUPS[kind] ?? []).map((g) => button(g.label, () => actions.addToGroup(g.kind)));
     const copyText = COPY_GROUPS[kind];
 
@@ -69,7 +73,7 @@ export class KindToolbar {
       "div",
       { class: "kind-toolbar", role: "toolbar", "aria-label": `${label.plural} actions` },
       el("div", { class: "toolbar-row" }, add, duplicate, copyText && el("span", { class: "copy-option" }, this.copyBox, el("label", { for: this.copyBox.id }, copyText)), remove, edit, this.openButton, this.moveMenu(actions), ...groupButtons),
-      el("div", { class: "toolbar-row" }, this.filter.element, this.count),
+      el("div", { class: "toolbar-row" }, selectMatching, findReplace, this.filter.element, this.count),
     );
     this.update(0, false);
   }

@@ -35,7 +35,7 @@ impl fmt::Display for Severity {
 ///
 /// Prefixes: `F` files/packages, `T` text encoding, `P` reading CPS input, `S` shared format
 /// (plungle JSON), `B` bandplan, `V` validation, `C` conversion/generation, `E` editing,
-/// `I` internal.
+/// `Q` selection (filtering), `M` merging, `I` internal.
 macro_rules! codes {
     ($($(#[$doc:meta])* $variant:ident = ($id:literal, $severity:ident, $title:literal),)*) => {
         /// Stable identifier of a kind of problem. See `docs/diagnostics.md`.
@@ -215,6 +215,50 @@ codes! {
     AlreadyMember = ("E0007", Info, "Already a member"),
     /// Changing a channel's receive frequency moved its transmit frequency by the same amount.
     TxMoved = ("E0008", Warning, "TX moved with RX"),
+    /// Find and replace changed an item's name.
+    Renamed = ("E0009", Info, "Item renamed"),
+
+    // --- Q: selection (`select` module) --------------------------------------------------------
+    /// A selection names a field the item kind does not have.
+    UnknownSelectField = ("Q0001", Error, "Unknown field in selection"),
+    /// A selection uses an operator the field's type does not support.
+    OperatorNotAllowed = ("Q0002", Error, "Operator does not fit the field"),
+    /// A selection's value is missing or cannot be understood for the field.
+    BadSelectValue = ("Q0003", Error, "Value missing or not understood"),
+    /// A selection names a band that is not in the bandplan.
+    UnknownBand = ("Q0004", Error, "Unknown band in selection"),
+    /// A criterion cannot be used for the kind of item being selected.
+    CriterionNotForKind = ("Q0005", Error, "Criterion does not fit this kind of item"),
+    /// A selection names a zone or list that does not exist.
+    UnknownGroup = ("Q0006", Error, "Unknown zone or list in selection"),
+    /// A position range is empty or starts before 1.
+    InvalidPosition = ("Q0007", Error, "Invalid position range"),
+    /// Keeping a selection removed references to the items that were left out.
+    SelectionReferencesRemoved = ("Q0008", Warning, "References removed by selection"),
+    /// How many items a selection kept.
+    SelectionKept = ("Q0009", Info, "Items left out by selection"),
+
+    // --- M: merging (`merge` module) -----------------------------------------------------------
+    /// An incoming item is identical to an existing one and was merged into it.
+    IdenticalMerged = ("M0001", Info, "Identical item merged"),
+    /// An incoming item conflicted with an existing one; the existing one was kept.
+    ExistingKept = ("M0002", Warning, "Incoming item skipped"),
+    /// An incoming item conflicted with an existing one; both were kept, the new one renamed.
+    BothKept = ("M0003", Info, "Incoming item renamed"),
+    /// An incoming item conflicted with an existing one and replaced it.
+    ExistingReplaced = ("M0004", Warning, "Existing item replaced"),
+    /// An incoming zone or list was combined with the existing one of the same name.
+    ListsCombined = ("M0005", Info, "Lists combined"),
+    /// "Combine" was asked for an item that is not a zone or list; the existing item was kept.
+    CombineNotApplicable = ("M0006", Warning, "Cannot combine this kind of item"),
+    /// A reference in the incoming codeplug pointed at a missing item and was removed.
+    MergeReferenceDropped = ("M0007", Warning, "Reference removed while merging"),
+    /// The incoming codeplug's driver-specific settings were not merged.
+    MergeExtrasDropped = ("M0008", Info, "Driver-specific settings not merged"),
+    /// A conflict resolution names an item that is not in the incoming codeplug.
+    MergeUnknownItem = ("M0009", Warning, "Resolution for an unknown item ignored"),
+    /// An added item now refers to an existing item that differs from the one it was made for.
+    MergeReferenceRedirected = ("M0010", Warning, "Reference points to the existing item"),
 
     // --- I: internal -------------------------------------------------------------------------
     /// A bug in plungle. Please report it.
@@ -545,7 +589,7 @@ mod tests {
             let id = code.id();
             assert!(seen.insert(id), "duplicate code id {id}");
             assert_eq!(id.len(), 5, "{id}");
-            assert!("FTPSBVCEI".contains(&id[..1]), "{id}");
+            assert!("FTPSBVCEQMI".contains(&id[..1]), "{id}");
             assert!(id[1..].chars().all(|c| c.is_ascii_digit()), "{id}");
             assert_eq!(Code::from_id(id), Some(*code));
         }

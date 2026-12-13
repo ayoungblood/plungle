@@ -341,7 +341,7 @@ static ZONE: [FieldInfo; 2] = [
     .read_only(),
 ];
 
-static SCAN_LIST: [FieldInfo; 2] = [
+static SCAN_LIST: [FieldInfo; 3] = [
     FieldInfo::new("name", "Name", T::Text, 18, "The scan list's name."),
     FieldInfo::new(
         "members",
@@ -349,6 +349,14 @@ static SCAN_LIST: [FieldInfo; 2] = [
         T::Derived,
         8,
         "Number of channels in the scan list.",
+    )
+    .read_only(),
+    FieldInfo::new(
+        "used_by",
+        "Used by",
+        T::Derived,
+        8,
+        "Number of channels using this scan list.",
     )
     .read_only(),
 ];
@@ -388,7 +396,7 @@ static TALKGROUP: [FieldInfo; 5] = [
     .read_only(),
 ];
 
-static TALKGROUP_LIST: [FieldInfo; 2] = [
+static TALKGROUP_LIST: [FieldInfo; 3] = [
     FieldInfo::new(
         "name",
         "Name",
@@ -402,6 +410,14 @@ static TALKGROUP_LIST: [FieldInfo; 2] = [
         T::Derived,
         8,
         "Number of talkgroups in the list.",
+    )
+    .read_only(),
+    FieldInfo::new(
+        "used_by",
+        "Used by",
+        T::Derived,
+        8,
+        "Number of channels using this receive group list.",
     )
     .read_only(),
 ];

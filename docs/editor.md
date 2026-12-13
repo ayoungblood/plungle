@@ -21,9 +21,28 @@ The plungle web page lets you load a codeplug exported from a CPS, edit it in a 
 
 To start from nothing, choose **New empty codeplug**.
 
-Loading replaces the working copy. If you have unsaved changes, plungle asks first. Save your work (Export tab, **Save as plungle JSON**) if you want to keep it.
+If a codeplug is already open, plungle asks whether to **Replace the working copy** or **Merge into the working copy** (see section 3). Cancel loads nothing. Replacing asks first only if you have unsaved changes; save your work (Export tab, **Save as plungle JSON**) if you want to keep it.
 
-## 3. Edit items
+## 3. Merge codeplugs
+
+Merging adds the items of another codeplug, or another CPS export, to the working copy. For example, you can bring the channels of a second export into your codeplug.
+
+1. With a codeplug open, load the files and choose **Merge into the working copy**.
+2. plungle reads the files into a staging area. Your working copy does not change yet. The dialog shows **N new items, M conflicts, K identical**, and any problems found while reading.
+3. Identical items are merged into the existing ones without asking. An item that uses a talkgroup, radio ID, or list that differs from the existing one with the same name is not identical, even if its own settings match.
+4. Decide each conflict. A conflict is an item with the same kind and name (ignoring capitals and spaces at the ends) as one already in the working copy. The table shows both items, what differs, and a resolution for each. **Resolution for all conflicts** sets every row at once; change single rows afterwards.
+5. Click **Merge**. The whole merge is one step, so one **Undo** takes it back.
+
+| Resolution | What happens |
+|---|---|
+| Keep existing (the default) | Your item stays. The incoming one is dropped, and references to it point to your item. New items that used it get a warning (M0010). |
+| Keep both | The incoming item is added with a new name, such as "Name 2". |
+| Replace | Your item takes the incoming settings. It keeps its place, so zones and lists that use it still do. |
+| Combine members | Zones, scan lists, and talkgroup lists only: one list with your members followed by the new ones. Other items keep your item. |
+
+The **Sources** list (Load and Config tabs) records each file merged in. Undoing a merge removes its items but not its entry in that list.
+
+## 4. Edit items
 
 Each tab is a table with one row per item. Fields that do not apply to a row (for example, color code on an FM channel) are blank and cannot be edited.
 
@@ -37,7 +56,7 @@ Changing a channel's **RX frequency** keeps its offset: the TX frequency moves b
 
 Changing a channel's **Mode** converts it with defaults. Tones, talkgroups, or color codes that do not apply to the new mode are dropped, and driver-specific settings may be cleared. The notice lists each value dropped, with its old value, and **Undo** restores it.
 
-## 4. Organize
+## 5. Organize
 
 * **Sort:** click a column header to sort by it (ascending, then descending, then off). A banner shows the sort and offers **Clear sort**. Sorting does not change the codeplug order. To keep the sorted order, click **Make this the channel order** (or the matching name for the tab). That is one undo step.
 * **Move:** drag a row by its **#** cell, or select rows and press Alt+Up or Alt+Down. **Move** offers **To top**, **To bottom**, and **To position...**. Dragging and moving are off while a sort or filter is active.
@@ -46,19 +65,45 @@ Changing a channel's **Mode** converts it with defaults. Tones, talkgroups, or c
 * **Config** shows the radio IDs (edited like any table), the source files and their encodings, and driver-specific settings (read-only).
 * **Add to zone...**, **Add to scan list...** (channels), and **Add to talkgroup list...** (talkgroups) add the selected items to an existing group, or to a new one you name.
 
-## 5. Bulk edit
+## 6. Bulk edit
 
 Select several rows (see the shortcuts) and choose **Edit selected...**. Only the fields you change are applied. Fields with different values show "(mixed)" until you change them. All the changes are applied as one edit, so one **Undo** takes back the whole bulk edit, and one notice lists everything that happened. Items a field does not apply to are skipped and reported.
 
 To set the same value on the selection from the grid, type the value and press Ctrl/Cmd+Enter.
 
-## 6. Check against a radio
+## 7. Select matching
+
+**Select matching...** (the toolbar of each tab) selects the items that meet criteria you set, such as "all DMR channels in the 70 cm band" or "talkgroups with numbers above 3000".
+
+1. Choose **All of these criteria** or **Any of these criteria** under **Match**.
+2. Click **Add criterion** for each test. A row has a **Not** box, a field, an operator, and a value. The fields are the columns of the table. Channels also have **Band** (the RX frequency is in a bandplan band), **Position**, and **In zone** or **In scan list**. Talkgroups also have **In talkgroup list**.
+3. The count updates as you type. Incomplete criteria, and values plungle cannot read, are named under the criteria, and the buttons stay off until the criteria are valid and something matches.
+4. Choose what to do with the matches:
+   * **Select** selects them. If the quick filter hides some of them, the filter is cleared first.
+   * **Add to selection** adds them to the rows already selected.
+   * **Show only these** shows only them. **Clear filter** shows every row again.
+
+Text criteria use `*` for any text (including none) and `?` for one character, ignoring capitals: `W0*` matches "W0ABC". Numbers and frequencies are compared by value, so `146.52` and `146.520 MHz` are the same.
+
+On talkgroups, scan lists, and talkgroup lists, the **Used by** column counts the channels or lists that use each item. **Used by** is also a field here, so `Used by is 0` finds unused items.
+
+## 8. Find and replace
+
+**Find and replace...** (the toolbar of each tab) changes text in item names.
+
+1. **Find**: the text to look for. It is plain text, not a pattern. Turn on **Match case** if capitals must match.
+2. **Replace with**: the new text. Leave it empty to delete the found text.
+3. **Apply to**: **Selected rows** (the default when rows are selected) or **All visible rows**.
+4. Check the preview: each name that would change, shown as old and new. A name that would become empty is refused.
+5. Click **Replace**. One **Undo** takes back the whole change.
+
+## 9. Check against a radio
 
 Choose the radio in **Check against** (Editor toolbar). plungle then checks the codeplug against that radio's limits, such as how many channels it can hold, while you edit. Choose **None (no radio limits)** to remove those checks. The Problems tab lists everything found, and **Show** jumps to the item and field.
 
 Band and frequency checks use the bandplan in Settings. Upload a different bandplan there if you need one.
 
-## 7. Save and export
+## 10. Save and export
 
 * **Save as plungle JSON** (Export tab) downloads your working copy. Load it again later to continue.
 * **Export to:** choose the radio. plungle shows how to import the files into that CPS, then **Export** creates a conversion report.
@@ -66,7 +111,7 @@ Band and frequency checks use the bandplan in Settings. Upload a different bandp
 * **Download** saves a single file, or a zip (`<source>-<target>.zip`) when the CPS needs several files. The zip also contains a `README.txt`.
 * Editing after an export hides the old report. Export again before downloading.
 
-## 8. Autosave
+## 11. Autosave
 
 While you edit, plungle keeps the working copy in this browser's storage. It is never uploaded. The toolbar shows when it was last saved. When you come back to the page, **Restore your unsaved work** offers to reopen it. Restoring starts with an empty undo history.
 
@@ -74,7 +119,7 @@ To delete the saved copy, use **Discard saved working copy** in Settings. Restor
 
 If the browser cannot store the working copy (for example, in a private window), the toolbar says so. Save to a file before closing the page. plungle asks before you close the page with unsaved changes.
 
-## 9. Keyboard shortcuts
+## 12. Keyboard shortcuts
 
 Shortcuts apply when a table cell is focused, unless noted.
 
@@ -100,13 +145,14 @@ Shortcuts apply when a table cell is focused, unless noted.
 | Alt+Up / Alt+Down | Move the selected rows |
 | Delete | Delete the selected rows (or the focused row) |
 | Ctrl/Cmd+D | Duplicate the selected items |
+| Ctrl/Cmd+Shift+F | Select matching (see section 7) |
 | Ctrl+Z (Cmd+Z) | Undo |
 | Ctrl+Shift+Z, Ctrl+Y (Cmd+Shift+Z) | Redo |
 | Left / Right, Home / End (on the tab list) | Move between editor tabs |
 
 Backspace does not delete rows. Undo and Redo do not work while you are typing in a field, so they do not change your text.
 
-## 10. Value formats
+## 13. Value formats
 
 What you type is checked when you press Enter or Apply. A value that cannot be read changes nothing.
 
@@ -120,7 +166,7 @@ What you type is checked when you press Enter or Apply. A value that cannot be r
 | Squelch | percent | `default`, `50`, `50%` | 0 to 100. |
 | Yes/No | flag | `yes`, `no`, `y`, `n`, `1`, `0` | Space toggles a field in the grid. |
 
-## 11. Safety notes
+## 14. Safety notes
 
 * plungle changes a frequency, offset, tone, power, or transmit permission only as a result of an edit you make. Some edits have side effects: changing a channel's RX frequency also moves its TX frequency (the offset is kept), and changing its mode drops values that no longer apply. Every change and side effect is reported with its old and new values, and can be undone.
 * While a file is loading, the editor is locked so no edit can reach the codeplug being replaced.

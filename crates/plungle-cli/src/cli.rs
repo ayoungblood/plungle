@@ -55,6 +55,28 @@ pub struct GlobalArgs {
     pub color: ColorMode,
 }
 
+/// `--select`, shared by the commands that write a codeplug.
+#[derive(Debug, Args)]
+pub struct SelectArgs {
+    /// Keep only the items a selection matches (JSON file, see docs/selection.md); repeat to
+    /// apply several selections in order
+    #[arg(long = "select", value_name = "FILE.json")]
+    pub files: Vec<PathBuf>,
+}
+
+/// What `merge` does with an item whose name is already in the result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum OnConflict {
+    /// The first codeplug's item stays; the later one is skipped
+    KeepExisting,
+    /// Both stay; the later one is renamed ("Name 2")
+    KeepBoth,
+    /// The later item's content replaces the first
+    Replace,
+    /// Zones and lists: one list with all the members; other items keep the existing one
+    Combine,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum DiagnosticsMode {
     Human,
@@ -85,6 +107,8 @@ pub enum Command {
         /// Replace the output file if it already exists
         #[arg(long)]
         force: bool,
+        #[command(flatten)]
+        select: SelectArgs,
     },
 
     /// Write a CPS import package from plungle JSON
@@ -99,6 +123,8 @@ pub enum Command {
         /// Replace an existing output file, or write into a folder that already has files
         #[arg(long)]
         force: bool,
+        #[command(flatten)]
+        select: SelectArgs,
     },
 
     /// Convert a CPS export directly to another CPS's import package
@@ -116,6 +142,33 @@ pub enum Command {
         /// Replace an existing output file, or write into a folder that already has files
         #[arg(long)]
         force: bool,
+        #[command(flatten)]
+        select: SelectArgs,
+    },
+
+    /// Combine several codeplugs (CPS exports or plungle JSON) into one plungle JSON file
+    #[command(after_help = "\
+Inputs are merged in order: items of later inputs are added after those of earlier ones. An item
+with the same kind and name as an existing one is a conflict (identical items are merged silently).
+With one input, merge just reads, checks, and rewrites it. --select applies to the merged result.")]
+    Merge {
+        /// What to do when an item's name is already taken
+        #[arg(long, value_enum, value_name = "HOW", default_value_t = OnConflict::KeepExisting)]
+        on_conflict: OnConflict,
+        /// Format of every input (see `plungle models`), or `auto` to detect each one
+        #[arg(long, value_name = "FORMAT", default_value = "auto")]
+        from: String,
+        /// Where to write the plungle JSON (default: print it on stdout)
+        #[arg(short, long, value_name = "FILE")]
+        output: Option<PathBuf>,
+        /// Replace the output file if it already exists
+        #[arg(long)]
+        force: bool,
+        #[command(flatten)]
+        select: SelectArgs,
+        /// CPS exports (folder, file, or .zip) or plungle JSON files, in merge order
+        #[arg(required = true, value_name = "INPUT")]
+        inputs: Vec<PathBuf>,
     },
 
     /// Check a codeplug for problems without writing anything
@@ -140,12 +193,27 @@ impl Command {
             Command::Generate { .. } => "generate",
             Command::Convert { .. } => "convert",
             Command::Validate { .. } => "validate",
+            Command::Merge { .. } => "merge",
+        }
+    }
+
+    /// The `--select` files, in the order given.
+    pub fn select_files(&self) -> &[PathBuf] {
+        match self {
+            Command::Parse { select, .. }
+            | Command::Generate { select, .. }
+            | Command::Convert { select, .. }
+            | Command::Merge { select, .. } => &select.files,
+            Command::Models | Command::Validate { .. } => &[],
         }
     }
 
     /// True if this invocation sends codeplug data to stdout (so diagnostics must not go there).
     pub fn writes_data_to_stdout(&self) -> bool {
-        matches!(self, Command::Parse { output: None, .. })
+        matches!(
+            self,
+            Command::Parse { output: None, .. } | Command::Merge { output: None, .. }
+        )
     }
 }
 

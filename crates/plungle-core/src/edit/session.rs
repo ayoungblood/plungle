@@ -13,8 +13,10 @@ use super::view::{
 use crate::bandplan::Bandplan;
 use crate::diagnostics::{Code, Diagnostic, Diagnostics, Fatal, ItemKind, Outcome};
 use crate::drivers::{self, Driver};
+use crate::merge::{self, MergeOptions};
 use crate::model::{Codeplug, Id};
 use crate::ops::PLUNGLE_JSON;
+use crate::select::{self, Selection};
 use crate::validate;
 
 /// How many edits can be undone.
@@ -49,6 +51,11 @@ impl Session {
         &self.codeplug
     }
 
+    /// The bandplan in use (its band names are what the `band` selection criterion accepts).
+    pub fn bandplan(&self) -> &Bandplan {
+        &self.bandplan
+    }
+
     pub fn set_bandplan(&mut self, bandplan: Bandplan) {
         self.bandplan = bandplan;
     }
@@ -77,14 +84,7 @@ impl Session {
         let mut diags = Diagnostics::new();
         match apply_edit(&mut work, edit, &mut diags) {
             Ok(applied) => {
-                let old = std::mem::replace(&mut self.codeplug, work);
-                if let Some(step) = Step::between(old, &self.codeplug) {
-                    if self.undo.len() >= MAX_UNDO {
-                        self.undo.pop_front();
-                    }
-                    self.undo.push_back(step);
-                    self.redo.clear();
-                }
+                self.commit(work);
                 Outcome {
                     value: Some(applied),
                     diagnostics: diags,
@@ -92,6 +92,36 @@ impl Session {
             }
             Err(fatal) => Outcome::from_result(Err(fatal), Diagnostics::new()),
         }
+    }
+
+    /// Makes `work` the working copy, as one undo step (none if nothing changed).
+    fn commit(&mut self, work: Codeplug) {
+        let old = std::mem::replace(&mut self.codeplug, work);
+        if let Some(step) = Step::between(old, &self.codeplug) {
+            if self.undo.len() >= MAX_UNDO {
+                self.undo.pop_front();
+            }
+            self.undo.push_back(step);
+            self.redo.clear();
+        }
+    }
+
+    /// Merges another codeplug into the working copy (see [`merge`]) as one undo step. The
+    /// outcome's `created` lists the ids of the items that were added.
+    pub fn merge(&mut self, incoming: &Codeplug, options: &MergeOptions) -> Outcome<Applied> {
+        let merged = merge::run(&self.codeplug, incoming, options);
+        self.commit(merged.codeplug);
+        Outcome {
+            value: Some(Applied {
+                created: merged.created,
+            }),
+            diagnostics: merged.diagnostics,
+        }
+    }
+
+    /// The ids of the items a selection matches (see [`select`]), using the session's bandplan.
+    pub fn select(&self, selection: &Selection) -> Outcome<Vec<Id>> {
+        select::evaluate(&self.codeplug, &self.bandplan, selection)
     }
 
     /// Undoes the last edit; false if there is nothing to undo.
