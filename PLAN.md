@@ -273,7 +273,7 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. The core has a **ty
    5. Docs (`docs/selection.md` for the selection JSON, `docs/editor.md`, README CLI usage, diagnostics), browser check.
 
    Exit: a selection JSON written by hand selects the expected items in the CLI and the editor; two fixtures merge in the web page with per-item conflict choices and undo; all checks pass.
-8. **More drivers**: qdmr native YAML (covers many radios, and RadioFoundry's editor format), RadioFoundry (via qdmr YAML until its native format exists; then a dedicated driver), and `ailunce_hd1` ported from legacy. Each with docs, fixtures, and tests.
+8. **More drivers** (done 2026-12-13: all three drivers, `qdmr` (covers many radios), `radiofoundry` (the qdmr YAML driver; a dedicated driver waits for RadioFoundry's native format) and `ailunce_hd1` (ported from legacy). Each has docs, fixtures, and tests. None is verified against its program or on a radio; see the driver docs and BACKLOG.md).
 9. **Polish and release**: default bandplan review against FCC sources, accessibility pass, browser matrix, fuzzing the parsers, README rewrite, GitHub Pages deployment, first public release of the web page and CLI binaries. `legacy/` stays (excluded from the workspace) until the deprioritized drivers are ported or dropped.
 
 ## Risks

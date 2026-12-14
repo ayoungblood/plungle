@@ -20,6 +20,10 @@ encoding_rs = "0.8"
 # No `time` feature: it reads the system clock, which panics on wasm32-unknown-unknown.
 zip = { version = "9", default-features = false, features = ["deflate"] }
 thiserror = "2"
+# Event parser behind saphyr (pure Rust, no I/O); used to read qdmr YAML (see drivers/qdmr).
+saphyr-parser = "0.4"
+# Only tests use the full saphyr loader, as an independent check of generated YAML.
+saphyr = "0.4"
 log = "0.4"
 clap = { version = "4.5", features = ["derive"] }
 wasm-bindgen = "0.2"

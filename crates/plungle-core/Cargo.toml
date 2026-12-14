@@ -15,6 +15,10 @@ encoding_rs.workspace = true
 zip.workspace = true
 thiserror.workspace = true
 log.workspace = true
+saphyr-parser.workspace = true
+
+[dev-dependencies]
+saphyr.workspace = true
 
 [lints]
 workspace = true

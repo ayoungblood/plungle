@@ -4,10 +4,12 @@
 //! never touches the file system and reports every problem as a diagnostic. To add a driver,
 //! implement [`Driver`] in a new module and add it to [`all`].
 
+pub mod ailunce_hd1;
 pub mod anytone;
 pub mod chirp;
 pub mod csv_util;
 pub mod opengd77;
+pub mod qdmr;
 
 use serde::Serialize;
 
@@ -114,7 +116,14 @@ pub trait Driver: Sync {
 
 /// Every driver, in display order.
 pub fn all() -> &'static [&'static dyn Driver] {
-    &[&opengd77::OpenGd77, &anytone::AnytoneX78, &chirp::Chirp]
+    &[
+        &opengd77::OpenGd77,
+        &anytone::AnytoneX78,
+        &chirp::Chirp,
+        &qdmr::RadioFoundry,
+        &qdmr::Qdmr,
+        &ailunce_hd1::AilunceHd1,
+    ]
 }
 
 /// Looks a driver up by id.

@@ -8,13 +8,10 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 
 | Driver / CPS | Radios | Priority | Notes |
 |---|---|---|---|
-| qdmr native (extensible YAML codeplug) | every radio qdmr supports: many Radioddity, TYT, Retevis, Anytone, Baofeng, BTECH, Kydera, ... | planned (PLAN.md Phase 8) | One driver covers a large number of radios. Format notes for qdmr 0.11.2 in `legacy/src/radios/qdmr_generic.rs`; branch `radios/qdmr_generic` (WIP read/write). Supersedes the TYT MD-UV390 CPS driver. Spec mirror: https://radiofoundry.org/docs/spec/qdmr-yaml.html. |
-| RadioFoundry | open firmware (MIT) for TYT MD-380/MD-UV380/MD-9600, Retevis RT3S/RT90/RT10, Baofeng DM-32UV/DM-1701/DM-1801 Pro, Radioddity DB25-D PRO; Anytone, GD-77 family and others in progress | planned (PLAN.md Phase 8) | https://radiofoundry.org/, repo https://github.com/radiofoundry/radiofoundry. Its editor reads/writes qdmr YAML today, so the qdmr driver covers it first; its own native codeplug format is a draft ("not built yet", https://radiofoundry.org/docs/spec/codeplug-native.html). Add a dedicated driver once the native format exists. Checked 2026-12-12. |
 | Motorola MotoTRBO CPS 2.0 | XPR7550 / XPR7550e first, then other MotoTRBO radios (XPR6550, ...) | P1 | Branch `radios/motorola_xpr7550` (WIP, 2025-06): `.ctb` codeplug decoded to XML, partial parse of channels and talkgroups, write stubbed; fixture `basic.ctb` + decoded XML and helper scripts to explode/sort the XML. |
 | CPEditor (MM7DBT) | Kydera CDR-300UV, Retevis RT73, Radioddity DB25-D, DB40-D, GD-8 | P1 | Branches `radios/cpeditor_radioddity`, `radios/radioddity_db25d`. |
 | Alinco DJ-MD5T/TGP (port legacy `alinco_djmd5t`) | Alinco DJ-MD5T, DJ-MD5TGP | P3 | Deprioritized 2026-12-11. Legacy driver + fixtures; reuse the Anytone family module. |
 | TYT MD-UV390 (port legacy `tyt_mduv390`) | TYT MD-UV390 | P3 | Deprioritized; qdmr/RadioFoundry cover this radio better. |
-| Ailunce HD1 (port legacy `ailunce_hd1`) | Ailunce HD1 | planned (PLAN.md Phase 8) | CPS exports only channels and contacts. |
 | Alinco | DJ-500, DR-MD500 | P3 | Branches `radios/alinco_dj-500`, `radios/alinco_drmd500`; likely the Anytone/Alinco family module. |
 | Anytone family | D578UV, D168UV, other x78 variants | P2 | Check how far the `anytone_x78` dialect stretches; needs exports. Branch `radios/anytone_d878uv`. |
 | Yaesu | FT-3D | P3 | Branch `radios/yaesu_ft3d`. |
@@ -31,8 +28,8 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 * **chirp_generic**: test against real CHIRP imports; the less common tone/cross modes (P2).
 * **anytone_x78**: verify on the CPS that a partial package (six modeled files plus `.LST`) imports, whether the `.LST` is needed, Turbo = 7 W, the 220-225 MHz and 480 MHz range limits, and the list sizes (P1). D578UV: its real wattage per power level, then a dialect with its own levels; until then output for the 578 layout warns that power is chosen from D878UV wattages (P2).
 * **Shared driver helpers**: name fitting, group planning, and report helpers are duplicated in `opengd77.rs`, `anytone/write.rs`, and `chirp.rs`; move them to a shared module once the three drivers settle (P2).
-* **wasm size**: 624 KB gzipped after Phase 7 (588 KB after Phase 6, 521 KB after Phase 5, 470 KB before); profile (`twiggy`) before Phase 8 adds three more drivers (P2).
-* **ailunce_hd1** (Phase 8): contacts and priority contacts mapping, the duplicated `Tx Authority` column.
+* **Shared CSV helpers (opengd77 and ailunce_hd1)**: `directory_of`, `join_path`, `shorten`, `list_some`, `make_unique`, `fit_names`, the row reader's `soft`/`skip`, `load_table`/`load_optional` and `extra` are near-duplicated in `opengd77.rs` and `ailunce_hd1.rs`. `ailunce_hd1.rs` also has its own `report_unknown_columns`, which differs from `csv_util`'s (its message says values are ignored). Move them into `csv_util` or a shared module (P2).
+* **wasm size**: 624 KB gzipped after Phase 7 (588 KB after Phase 6, 521 KB after Phase 5, 470 KB before); re-measure after the Phase 8 drivers (qdmr YAML parser, three new drivers) and profile (`twiggy`) (P2).
 * **Model**: improved scan list support (priority channels, per-channel scan list vs. skip flags across CPSs) (P1); DMR ID per channel and multiple radio IDs (P2); analog features (DTMF, 2-tone, 5-tone), APRS settings, roaming (P3).
 
 ## Features

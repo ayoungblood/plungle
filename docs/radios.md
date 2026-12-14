@@ -7,6 +7,8 @@ For an overview of current support, see the [README](../README.md). For model-sp
 * [anytone_x78](radios/anytone_x78.md)
 * [chirp_generic](radios/chirp_generic.md)
 * [opengd77_rt3s](radios/opengd77_rt3s.md)
+* [radiofoundry](radios/radiofoundry.md)
+* [qdmr](radios/qdmr.md)
 * [tyt_mduv390](radios/tyt_mduv390.md)
 
 ## Properties
@@ -15,18 +17,16 @@ For an overview of current support, see the [README](../README.md). For model-sp
 
 ### Ailunce HD1
 
-Based on V3.03 CPS
+Based on V3.03 CPS (CSV export; see [ailunce_hd1](radios/ailunce_hd1.md))
 
-* TX Frequencies: 136 - 174 MHz, 400 - 480 MHz
-* Supported modes: FM, NFM, DMR
-* Max channels: 3000
-* Max channel name length: 14 (confirmed in CPS)
-* Max zones: 256 (confirmed in CPS)
-* Max zone name length: 16 (confirmed in CPS)
-* Max channels per zone: 64
-* Max talkgroups: 1000 (probably)
-* Max talkgroup name length: 16 (confirmed in CPS)
-* Max talkgroup lists: 255 (confirmed in CPS)
+* TX Frequencies: none declared (fixture 145 - 462 MHz; radio coverage not sourced)
+* Supported modes: FM, DMR
+* Max channels: 3000 (inferred from the export's padded rows)
+* Max channel name length: 14 (assumed)
+* Zones, scan lists, radio IDs: not in the CSV export
+* Max talkgroups: no limit declared
+* Max talkgroup name length: 14 (assumed)
+* Talkgroup lists: per channel, no count limit
 * Max talkgroups per talkgroup list: 33
 
 ### Anytone AT-D878UVII

@@ -112,12 +112,14 @@ Support for different formats is managed by different drivers specific to radio 
 
 | model | supported radios | status | notes |
 |-------|------------------|--------|-------|
-| [ailunce_hd1](docs/radios/ailunce_hd1.md) | Ailunce HD1 | 🟧 | very limited to CPS limitations |
+| [ailunce_hd1](docs/radios/ailunce_hd1.md) | Ailunce HD1, HD1(GPS) | 🟨 | currently untested with the Ailunce HD1 CPS<br>channels, talkgroups and their lists only; zones, scan lists and DMR IDs are set in the CPS
 | [alinco_djmd5t](docs/radios/alinco_djmd5t.md) | Alinco DJ-MD5T<br>Alinco DJ-MD5TGP | 🟩 | tested with DJ-MD5TGP<br>may work with other similar Alinco radios |
 | [anytone_x78](docs/radios/anytone_x78.md) | Anytone D878UV<br>??? | 🟩 | tested with D878UV Plus modded for APRS<br>may work with similar Anytone radios |
 | [chirp_generic](docs/radios/chirp_generic.md) | see [CHIRP](https://chirpmyradio.com/projects/chirp/wiki/Home#Supported-Radio-Models) | 🟨 | currently untested<br>should work with any FM radios supported by CHIRP |
 | [opengd77_rt3s](docs/radios/opengd77_rt3s.md) | Retevis RT3S w/ [OpenGD77](https://www.opengd77.com/) | 🟩 | tested with RT3S on OpenGD77 20240908..<br>may work on other radios supported by OpenGD77 but needs additional testing |
-| [tyt_mduv390](docs/radios/tyt_mduv390.md) | TYT MD-UV390 | 🟧 | very limited to due CPS limitations<br>may be removed as [qdmr](https://dm3mat.darc.de/qdmr/) support is planned |
+| [qdmr](docs/radios/qdmr.md) | many radios supported by [qdmr](https://dm3mat.darc.de/qdmr/) (Radioddity, TYT, Retevis, Anytone, Baofeng, BTECH, ...); list at [qdmr](https://dm3mat.darc.de/qdmr/#dev) | 🟨 | currently untested with qdmr or dmrconf<br>FM, DMR and AM channels only |
+| [radiofoundry](docs/radios/radiofoundry.md) | [RadioFoundry](https://radiofoundry.org/radios/index.html) radios marked Supported (e.g. TYT MD-380/MD-UV380/MD-9600, Retevis RT3S/RT90/RT10, Baofeng DM-32UV/DM-1701/DM-1801 Pro) | 🟨 | currently untested with the real RadioFoundry Codeplug Editor<br>FM and DMR channels only |
+| [tyt_mduv390](docs/radios/tyt_mduv390.md) | TYT MD-UV390 | 🟧 | very limited to due CPS limitations<br>may be removed as [qdmr](docs/radios/qdmr.md) covers it |
 
 
 ## 5. Roadmap
@@ -126,7 +128,6 @@ Support for different formats is managed by different drivers specific to radio 
 
 Planned features/support:
 
-* Support for [qdmr](https://dm3mat.darc.de/qdmr/), which supports numerous radios from Radioddity, TYT, Retevis, Anytone, and Baofeng
 * Support for Motorola XPR7550/XPR7550e
 * Support for [CPEditor by David MM7DBT](https://www.cpeditor.co.uk/), which supports:
     - Kydera CDR-300UV
