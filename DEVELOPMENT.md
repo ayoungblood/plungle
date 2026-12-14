@@ -7,6 +7,7 @@
 | `crates/plungle-core` | Conversion engine: model, diagnostics, packages, text encoding, bandplan, drivers, validation, plungle JSON. No I/O, no printing, no panics. |
 | `crates/plungle-cli` | The `plungle` command-line tool. |
 | `crates/plungle-wasm` | WebAssembly bindings used by the web front-end. |
+| `crates/plungle-web` | Launcher behind a bare `cargo run` (the workspace default member): wasm build, `npm install` if needed, then Vite. |
 | `web/` | Web front-end (TypeScript + Vite), static build for GitHub Pages. |
 | `fixtures/` | Real CPS exports used by tests. Never edit; add new ones with the CPS version noted. |
 | `docs/` | User documentation (`diagnostics.md` is checked against the code by a test). |
@@ -24,6 +25,7 @@
 cargo test --workspace                                   # all Rust tests
 cargo clippy --workspace --all-targets -- -D warnings    # lints (CI fails on warnings)
 cargo fmt --all                                          # format
+cargo run                                                # build wasm and start the web preview (http://localhost:5173)
 cargo run -p plungle-cli -- --help                       # run the CLI
 cargo build --manifest-path legacy/Cargo.toml            # legacy tool (run it from legacy/)
 ```

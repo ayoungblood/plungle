@@ -1,0 +1,12 @@
+[package]
+name = "plungle-web"
+description = "Launcher for the plungle web preview (`cargo run` at the repository root)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

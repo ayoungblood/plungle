@@ -3,6 +3,8 @@ resolver = "3"
 members = ["crates/*"]
 # legacy/ is the pre-rewrite crate (reference only); spike/ is the Phase 1 throwaway.
 exclude = ["legacy", "spike"]
+# A bare `cargo run` starts the web preview (crates/plungle-web). Use `-p plungle-cli` for the CLI.
+default-members = ["crates/plungle-web"]
 
 [workspace.package]
 version = "0.2.0"
