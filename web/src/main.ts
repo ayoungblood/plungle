@@ -2,6 +2,7 @@
 // lives in the Rust core (running in a worker, which owns the working copy); this file owns what
 // the page's modules share (status, busy locking, error banner, settings) and wires them up.
 import "./style.css";
+import { wireAppearance } from "./appearance";
 import { DiagnosticsPanel } from "./diagnostics-panel";
 import { byId, el, setChildren } from "./dom";
 import { downloadText } from "./download";
@@ -38,6 +39,7 @@ const state = {
 const statusEl = byId("status");
 const crashEl = byId("crash");
 const controls = byId<HTMLFieldSetElement>("controls");
+const settingsControls = byId<HTMLFieldSetElement>("settings-controls");
 const cancelButton = byId<HTMLButtonElement>("cancel");
 const editorArea = byId("editor-area");
 
@@ -102,6 +104,7 @@ let elapsedTimer: ReturnType<typeof setInterval> | undefined;
 function startBusy(): void {
   if (state.busy++ > 0) return;
   controls.disabled = true;
+  settingsControls.disabled = true;
   // No edits while a load may replace the working copy: the editor ignores input and the store refuses edits.
   editorArea.inert = true;
   store.locked = true;
@@ -121,6 +124,7 @@ function endBusy(): void {
   clearInterval(elapsedTimer);
   cancelButton.hidden = true;
   controls.disabled = false;
+  settingsControls.disabled = false;
   editorArea.inert = false;
   store.locked = false;
   statusEl.removeAttribute("aria-busy");
@@ -345,6 +349,7 @@ async function uploadBandplan(file: File): Promise<void> {
 // ---- Wiring ---------------------------------------------------------------------------------
 
 function wire(): void {
+  wireAppearance();
   cancelButton.addEventListener("click", () => engine.cancel());
 
   const bandplanInput = byId<HTMLInputElement>("bandplan-upload");

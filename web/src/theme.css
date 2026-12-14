@@ -1,0 +1,84 @@
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans-condensed/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+
+:root {
+  color-scheme: dark;
+  --font-ui: "IBM Plex Sans", sans-serif;
+  --font-cond: "IBM Plex Sans Condensed", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --ctl-h: 28px;
+  --row-h: 26px;
+  --bar-h: 36px;
+  --status-h: 24px;
+  --gutter: 12px;
+  --radius: 3px;
+
+  --bg: #111111;
+  --surface: #333333;
+  --surface-2: #3b3a3d;
+  --text: #f9f5fd;
+  --muted: #cec8d2;
+  --faint: #b7b0be;
+  --border: #444147;
+  --border-strong: #8f859b;
+  --accent: #c09ef0;
+  --accent-text: #271d33;
+  --ok: #6bd77c;
+  --warning: #f6dd55;
+  --error: #ff8478;
+  --info: #adcdf1;
+
+  --focus: var(--accent);
+  --hover: color-mix(in oklab, var(--text) 6%, var(--bg));
+  --selected: color-mix(in oklab, var(--accent) 16%, var(--bg));
+  --error-bg: color-mix(in oklab, var(--error) 15%, var(--bg));
+  --warning-bg: color-mix(in oklab, var(--warning) 15%, var(--bg));
+  --info-bg: color-mix(in oklab, var(--info) 15%, var(--bg));
+  --ok-bg: color-mix(in oklab, var(--ok) 15%, var(--bg));
+  --notice-bg: var(--warning-bg);
+  --shadow-pop: 0 6px 20px rgb(0 0 0 / 35%), 0 0 0 1px var(--border-strong);
+  font-family: var(--font-ui);
+  line-height: 1.4;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f0eff0;
+  --surface: #faf9fa;
+  --surface-2: #e7e4e9;
+  --text: #241e29;
+  --muted: #48414f;
+  --faint: #5b5364;
+  --border: #d3ced7;
+  --border-strong: #81768f;
+  --accent: #654298;
+  --accent-text: #ffffff;
+  --ok: #14672b;
+  --warning: #6d5b00;
+  --error: #ad261a;
+  --info: #2e5e88;
+}
+
+:root[data-density="comfortable"] {
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --ctl-h: 32px;
+  --row-h: 32px;
+  --bar-h: 44px;
+}
+
+@media (pointer: coarse) {
+  :root,
+  :root[data-density="comfortable"] {
+    --ctl-h: 40px;
+    --row-h: 40px;
+    --bar-h: 48px;
+  }
+}

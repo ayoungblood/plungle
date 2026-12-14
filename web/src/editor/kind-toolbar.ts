@@ -67,13 +67,43 @@ export class KindToolbar {
     const findReplace = button("Find and replace...", actions.findReplace, `Replace text in ${label.singular} names`, false);
     const groupButtons = (GROUPS[kind] ?? []).map((g) => button(g.label, () => actions.addToGroup(g.kind)));
     const copyText = COPY_GROUPS[kind];
+    const more = el(
+      "details",
+      { class: "more-tools" },
+      el("summary", {}, "More"),
+      el(
+        "div",
+        { class: "more-actions" },
+        this.moveMenu(actions),
+        ...groupButtons,
+        selectMatching,
+        findReplace,
+        copyText && el("span", { class: "copy-option" }, this.copyBox, el("label", { for: this.copyBox.id }, copyText)),
+      ),
+    );
+    more.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target.closest("button") : null;
+      if (target && !target.hasAttribute("aria-haspopup")) {
+        more.open = false;
+        more.querySelector("summary")?.focus();
+      }
+    }, { capture: true });
+    more.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !more.open) return;
+      event.stopPropagation();
+      more.open = false;
+      more.querySelector("summary")?.focus();
+    });
+    more.addEventListener("focusout", (event) => {
+      if (event.relatedTarget instanceof Node && !more.contains(event.relatedTarget)) more.open = false;
+    });
 
     this.filter = new QuickFilter(kind, label.plural, actions.filterChanged);
     this.element = el(
       "div",
       { class: "kind-toolbar", role: "toolbar", "aria-label": `${label.plural} actions` },
-      el("div", { class: "toolbar-row" }, add, duplicate, copyText && el("span", { class: "copy-option" }, this.copyBox, el("label", { for: this.copyBox.id }, copyText)), remove, edit, this.openButton, this.moveMenu(actions), ...groupButtons),
-      el("div", { class: "toolbar-row" }, selectMatching, findReplace, this.filter.element, this.count),
+      el("div", { class: "toolbar-row" }, add, duplicate, remove, edit, this.openButton, more),
+      el("div", { class: "toolbar-row" }, this.filter.element, this.count),
     );
     this.update(0, false);
   }

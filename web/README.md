@@ -6,10 +6,11 @@ The static front-end of plungle: converts radio codeplugs in the browser. The Ru
 
 | Path | Purpose |
 |---|---|
-| `index.html` | Page skeleton: header notices, Load/Export tabs, editor area, settings |
+| `index.html` | Page skeleton: header notices and Settings menu, Load/Export tabs, editor area; restores appearance before paint |
 | `src/main.ts` | Shared state and wiring: status, busy locking, error banner, bandplan and saved-copy settings, recovery after a lost worker |
 | `src/editor/` | The page's modules: `store.ts` (client mirror of the session), `editor.ts` (tabs), `kind-view.ts` (a grid bound to the store: sort, filter, commands), `kind-toolbar.ts`, `filter.ts` (quick filter), `add-form.ts`, `bulk-form.ts`, `item-form.ts` (side panel / phone dialog), `members.ts` (zone, scan list, talkgroup list members), `group-picker.ts` ("Add to zone..."), `dialogs.ts`, `field-control.ts` (input for a field by type), `config-tab.ts`, `problems.ts`, `toolbar.ts` (undo/redo, check target, notices), `load-tab.ts`, `merge-dialog.ts` (replace-or-merge question, conflict table, merge notice), `sources.ts` (list of sources), `export-tab.ts`, `autosave.ts` (IndexedDB), `top-tabs.ts`, `context.ts` |
 | `src/grid/` | The virtualized, editable grid component |
+| `src/theme.css`, `src/style.css`, `src/appearance.ts` | Lilac/Plex tokens and local fonts, shared styling for every view/dialog, saved theme and density controls |
 | `src/engine.ts`, `src/worker.ts`, `src/protocol.ts` | Typed calls to the wasm worker; the worker is recreated after a crash (R-ROB-04) |
 | `src/types.ts`, `src/editor-types.ts` | TypeScript mirror of the JSON the wasm API returns (keep in sync with `plungle-core`) |
 | `src/files.ts` | File, folder, zip, and drag-and-drop (recursive folder) collection |
@@ -17,6 +18,7 @@ The static front-end of plungle: converts radio codeplugs in the browser. The Ru
 | `src/markdown.ts` | Renders driver instructions (Markdown subset) without `innerHTML` |
 | `src/pkg/` | Generated wasm package (git-ignored), built by `../scripts/build-wasm.sh` |
 | `scripts/smoke.mjs` | Node smoke test of the built wasm |
+| `scripts/ui-smoke.mjs` | Production-page smoke test in isolated headless Chrome (no browser-test dependency) |
 
 Text from files, diagnostics, or the wasm module is only ever inserted with `textContent` or DOM building, never `innerHTML`.
 
@@ -33,9 +35,16 @@ npm run build                # type-check, then static build into web/dist/
 npm run preview              # serve web/dist/ locally
 npm run typecheck
 npm run smoke                # runs the built wasm in Node (needs build-wasm.sh first)
+npm run smoke:ui             # after build: appearance, responsive grids/dialogs, edit/undo, export
 ```
 
 Rebuild the wasm after changing Rust code. `web/dist/` can be served from any sub-path (`base: "./"`), which is how GitHub Pages serves a project site.
+
+The UI uses the shared **Lilac** palette and **IBM Plex Sans / Sans Condensed / Mono** typefaces, bundled locally through Fontsource (including the available language subsets). No font CDN or third-party request is needed. Controls use stronger outlines for contrast; safety and privacy notices remain visible.
+
+**Settings** in the header contains **Dark / Light** and **Compact / Comfy**, plus expandable bandplan and saved-working-copy controls. Dark and compact are the defaults; appearance is remembered independently of codeplugs in `localStorage`. Invalid or unavailable storage falls back safely, and blocked writes still allow changes for the current visit. Touch devices use larger controls and grid rows in either density mode. Appearance changes do not reset the working copy, selection, or undo history.
+
+Less frequent per-tab actions live under **More** (Move, group membership, Select matching, Find and replace, and the duplication membership option). The browser smoke test uses the installed Chrome on macOS or `google-chrome` elsewhere; set `CHROME_BIN` to use another Chromium executable.
 
 ## Wasm API (`crates/plungle-wasm`)
 
@@ -75,7 +84,7 @@ Editor
 - [ ] Undo, Redo, Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y work (not while typing in a cell editor); the buttons enable and disable correctly
 - [ ] Changing a channel's mode shows a notice listing what was dropped, with Undo and Dismiss; the notice is announced by a screen reader
 - [ ] Delete removes the selected (or focused) rows; references removed from zones are listed in a notice, and Undo restores them
-- [ ] Toolbar: Add... (inline error for a bad frequency; the new row is inserted after the focused row, selected, and scrolled into view), Duplicate (with and without "Also add copies to the same zones..."), Delete, Open; buttons disable when nothing is selected; the count reads "N selected"; Ctrl/Cmd+D duplicates (not while typing in a field)
+- [ ] Toolbar: Add... (inline error for a bad frequency; the new row is inserted after the focused row, selected, and scrolled into view), Duplicate (membership option under More), Delete, Open; buttons disable when nothing is selected; the count reads "N selected"; Ctrl/Cmd+D duplicates (not while typing in a field)
 - [ ] Edit selected...: fields show the shared value or "(mixed)"; only changed fields are applied; a mode change plus other fields in one go applies the mode first; one notice lists everything (dropped values, skipped items); each changed field is a separate Undo step
 - [ ] Item form (# button, Shift+Enter, Open): side panel on wide screens, full-screen dialog at 390 px; focus moves to the first field, Escape/Close returns it to the row; bad value shows a message under the field; changing Mode shows or hides fields; Previous/Next; the item's problems are listed
 - [ ] Quick filter: text (case-insensitive, any cell) and FM/AM/DMR chips narrow the rows; "Showing X of Y"; Escape in the box clears it; it composes with a column sort; rows the filter hides are deselected, so Delete, Duplicate, bulk edit, and Ctrl+Enter only affect visible rows
@@ -105,6 +114,10 @@ Export
 - [ ] The zip contains the driver files and `README.txt`; the target CPS accepts the files
 
 Settings
+- [ ] Header Settings opens by pointer or keyboard; Escape closes it and returns focus; clicking or tabbing away closes it
+- [ ] Dark/Light and Compact/Comfy change every view and dialog, survive reload, and still work when storage is blocked
+- [ ] With a scrolled grid and selected rows, density changes preserve the viewport row and selection; edit, drag, and undo still work
+- [ ] More actions remain reachable by keyboard and fit at phone width; closing a dialog returns to a visible control
 - [ ] Upload a valid bandplan: name changes, the open codeplug is re-validated (Problems tab); reload the page and it is remembered
 - [ ] Upload an invalid bandplan (garbage JSON): errors shown, previous bandplan kept
 - [ ] Reset to default; Download default bandplan saves JSON
@@ -114,6 +127,6 @@ Robustness and accessibility
 - [ ] Tab through the whole page with the keyboard: focus is always visible, every control works, the grid moves with the arrow keys
 - [ ] Screen reader announces status messages (Reading..., Read N channels, Converted...) and edit notices
 - [ ] 375 px wide (browser responsive mode): no horizontal page scroll
-- [ ] System light and dark themes both look right
+- [ ] Explicit light and dark themes both look right, regardless of the system theme; touch controls stay large in both density modes
 - [ ] Works offline after one load (disconnect, reload)
 - [ ] Network tab shows no requests carrying file contents, and no third-party requests

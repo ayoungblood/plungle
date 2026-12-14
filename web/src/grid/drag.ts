@@ -31,7 +31,7 @@ export class ReorderDrag {
     private readonly scroller: HTMLElement,
     private readonly body: HTMLElement,
     private readonly line: HTMLElement,
-    private readonly rowHeight: number,
+    private readonly rowHeight: () => number,
     private readonly host: DragHost,
   ) {
     scroller.addEventListener("pointermove", (e) => this.move(e));
@@ -72,7 +72,7 @@ export class ReorderDrag {
   /** Scrolls while the pointer rests near the top or bottom edge. */
   private autoScroll(): void {
     const rect = this.scroller.getBoundingClientRect();
-    const top = rect.top + this.rowHeight; // below the sticky header
+    const top = rect.top + this.rowHeight(); // below the sticky header
     if (this.lastY < top + EDGE) this.scroller.scrollTop -= 12;
     else if (this.lastY > rect.bottom - EDGE) this.scroller.scrollTop += 12;
     else return;
@@ -82,8 +82,9 @@ export class ReorderDrag {
   private updateSlot(): void {
     const y = this.lastY - this.body.getBoundingClientRect().top;
     const n = this.host.order().length;
-    this.slot = Math.max(0, Math.min(n, Math.round(y / this.rowHeight)));
-    this.line.style.top = `${this.slot * this.rowHeight}px`;
+    const height = this.rowHeight();
+    this.slot = Math.max(0, Math.min(n, Math.round(y / height)));
+    this.line.style.top = `${this.slot * height}px`;
     this.line.hidden = false;
   }
 

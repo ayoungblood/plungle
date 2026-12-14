@@ -1,25 +1,77 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-density="compact">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark light" />
     <meta name="description" content="Edit and convert radio codeplugs between CPS formats entirely in your browser. Your files never leave your device." />
     <title>plungle - radio codeplug editor and converter</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23245b8f'/%3E%3Cpath d='M9 22V10h7a4 4 0 010 8h-4' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23c09ef0'/%3E%3Cpath d='M9 22V10h7a4 4 0 010 8h-4' stroke='%23271d33' stroke-width='3' fill='none'/%3E%3C/svg%3E" />
+    <script>
+      try {
+        const appearance = JSON.parse(localStorage.getItem("plungle.appearance") || "{}");
+        if (appearance?.theme === "dark" || appearance?.theme === "light") document.documentElement.dataset.theme = appearance.theme;
+        if (appearance?.density === "compact" || appearance?.density === "comfortable") document.documentElement.dataset.density = appearance.density;
+      } catch {
+        // Use dark and compact when storage is unavailable or invalid.
+      }
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
 
     <header class="site-header">
+      <div class="header-row">
       <h1>plungle <span id="version" class="version"></span></h1>
-      <p class="tagline">Edit and convert radio codeplugs between programming software formats.</p>
+      <span class="tagline">Radio codeplug editor and converter</span>
+      <details id="settings" class="settings-menu">
+        <summary>Settings</summary>
+        <div class="settings-panel">
+          <fieldset class="appearance-options">
+            <legend>Appearance</legend>
+            <div class="appearance-row" role="group" aria-labelledby="appearance-theme-label">
+              <span id="appearance-theme-label">Theme</span>
+              <div class="appearance-choices">
+                <label><input type="radio" name="theme" data-appearance="theme" value="dark" checked /> Dark</label>
+                <label><input type="radio" name="theme" data-appearance="theme" value="light" /> Light</label>
+              </div>
+            </div>
+            <div class="appearance-row" role="group" aria-labelledby="appearance-density-label">
+              <span id="appearance-density-label">Density</span>
+              <div class="appearance-choices">
+                <label><input type="radio" name="density" data-appearance="density" value="compact" checked /> Compact</label>
+                <label><input type="radio" name="density" data-appearance="density" value="comfortable" /> Comfy</label>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset id="settings-controls" class="settings-data">
+            <details>
+              <summary>Bandplan</summary>
+              <p>Active: <strong id="bandplan-name">built-in</strong></p>
+              <p id="bandplan-description" class="muted"></p>
+              <div class="button-row">
+                <button type="button" id="bandplan-upload-button">Upload bandplan (JSON)</button>
+                <button type="button" id="bandplan-reset" class="secondary">Reset to default</button>
+                <button type="button" id="bandplan-download" class="secondary">Download default bandplan</button>
+              </div>
+              <input type="file" id="bandplan-upload" accept=".json,application/json" hidden />
+              <div id="bandplan-result"></div>
+            </details>
+            <details>
+              <summary>Saved working copy</summary>
+              <p class="muted">Keep a local copy to resume editing after closing the page.</p>
+              <p><button type="button" id="discard-saved" class="secondary">Discard saved working copy</button></p>
+            </details>
+          </fieldset>
+        </div>
+      </details>
+      </div>
       <div class="notices">
         <p class="notice notice-safety" role="note">
           <strong>Verify the codeplug in your CPS</strong> and only transmit where your license allows.
         </p>
         <p class="notice notice-privacy" role="note">
-          <strong>Files never leave your device.</strong> Everything runs in your browser; nothing is uploaded. Your working copy is kept in this browser until you discard it.
+          <strong>Files never leave your device.</strong> Your working copy is saved in this browser until you discard it.
         </p>
       </div>
     </header>
@@ -132,30 +184,6 @@
           <div id="editor-slot"></div>
         </div>
 
-        <!-- Settings -->
-        <details id="settings" class="settings">
-          <summary>Settings</summary>
-          <h3>Bandplan</h3>
-          <p>
-            The bandplan decides which frequencies are checked as in-band. Active:
-            <strong id="bandplan-name">built-in</strong>
-          </p>
-          <p id="bandplan-description" class="muted"></p>
-          <div class="button-row">
-            <button type="button" id="bandplan-upload-button">Upload bandplan (JSON)</button>
-            <button type="button" id="bandplan-reset" class="secondary">Reset to default</button>
-            <button type="button" id="bandplan-download" class="secondary">Download default bandplan</button>
-          </div>
-          <input type="file" id="bandplan-upload" accept=".json,application/json" hidden />
-          <div id="bandplan-result"></div>
-
-          <h3>Saved working copy</h3>
-          <p class="muted">
-            While you edit, plungle keeps a copy of your codeplug in this browser (nothing is uploaded) so you can
-            continue after closing the page.
-          </p>
-          <p><button type="button" id="discard-saved" class="secondary">Discard saved working copy</button></p>
-        </details>
       </fieldset>
     </main>
 

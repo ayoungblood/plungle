@@ -6,7 +6,7 @@
 // cell are keyed by row id, so they survive re-renders and reordering.
 //
 // Layout: one scroll container (role=grid) holding a sticky header row and a body whose height is
-// rows x ROW_H. Only the rows in view (plus a few extra) exist in the DOM, absolutely positioned
+// rows x rowHeight. Only the rows in view (plus a few extra) exist in the DOM, absolutely positioned
 // by `top`. The first three columns (checkbox, #, name) are sticky when scrolling sideways; see
 // the "Grid" section of style.css. Column 0 is the selection checkbox, column 1 the position and
 // drag handle, columns 2.. are the fields.
@@ -42,7 +42,6 @@ export interface GridOptions {
   onError?: (message: string) => void;
 }
 
-const ROW_H = 32; // px; keep in sync with --grid-row-h in style.css
 const OVERSCAN = 6; // extra rows rendered above and below the view
 const SEL_W = 40;
 const POS_W = 76;
@@ -111,6 +110,7 @@ export class Grid {
   private reorderEnabled = false;
   private draggingIds = new Set<string>();
   private revealFocusOnOrder = false;
+  private rowHeight = 26;
 
   constructor(private readonly options: GridOptions) {
     this.columns = options.columns;
@@ -152,11 +152,10 @@ export class Grid {
     this.element = el("div", { class: "grid" }, this.scroller, this.live, createToneList(`${this.uid}-tones`));
     const style = this.element.style;
     style.setProperty("--grid-width", `${x}px`);
-    style.setProperty("--grid-row-h", `${ROW_H}px`);
     style.setProperty("--grid-sel-w", `${SEL_W}px`);
     style.setProperty("--grid-pos-w", `${POS_W}px`);
 
-    this.drag = new ReorderDrag(this.scroller, this.body, dropLine, ROW_H, {
+    this.drag = new ReorderDrag(this.scroller, this.body, dropLine, () => this.rowHeight, {
       enabled: () => this.reorderEnabled && !!this.options.onMove,
       order: () => this.order,
       idsFor: (id) => (this.selection.has(id) ? this.order.filter((o) => this.selection.has(o)) : [id]),
@@ -172,8 +171,20 @@ export class Grid {
     this.scroller.addEventListener("dblclick", (e) => this.onDoubleClick(e));
     this.scroller.addEventListener("keydown", (e) => this.onKeyDown(e));
     this.scroller.addEventListener("pointerdown", (e) => this.onPointerDown(e));
-    // The window of rendered rows depends on the height of the scroller.
-    new ResizeObserver(() => this.render()).observe(this.scroller);
+    // The header reflects CSS density (including touch targets); virtual rows and dragging
+    // must use the same height, without replacing the grid or losing the current edit.
+    const resize = new ResizeObserver(() => {
+      const height = this.header.getBoundingClientRect().height;
+      if (height > 0 && height !== this.rowHeight) {
+        const scrollTop = this.scroller.scrollTop * height / this.rowHeight;
+        this.rowHeight = height;
+        this.layout();
+        this.scroller.scrollTop = scrollTop;
+      }
+      this.render();
+    });
+    resize.observe(this.scroller);
+    resize.observe(this.header);
     this.layout();
   }
 
@@ -281,6 +292,10 @@ export class Grid {
     if (col === COL_SELECT) classes.push("grid-lead", "grid-sel");
     else if (col === COL_POS) classes.push("grid-lead", "grid-pos");
     else if (col === FIRST_FIELD) classes.push("grid-name");
+    const field = this.columns[col - FIRST_FIELD];
+    if (field && ["frequency", "offset", "power", "timeout", "squelch", "number"].includes(field.type)) {
+      classes.push("grid-cell-numeric");
+    }
     const cell = el("div", {
       class: classes.join(" "),
       role,
@@ -329,7 +344,7 @@ export class Grid {
   private layout(): void {
     const n = this.order.length;
     if (this.editing && !this.indexOf.has(this.editing.id)) this.editing = null; // its row is gone
-    this.body.style.height = `${n * ROW_H}px`;
+    this.body.style.height = `${n * this.rowHeight}px`;
     this.scroller.setAttribute("aria-rowcount", String(n + 1));
     // Keep the focus on the same row if it is still shown; otherwise on its neighbour.
     if (this.focusId !== HEADER && !this.indexOf.has(this.focusId)) {
@@ -346,11 +361,11 @@ export class Grid {
   private render(): void {
     const hadFocus = this.scroller.contains(document.activeElement);
     const n = this.order.length;
-    const viewHeight = this.scroller.clientHeight - ROW_H; // the sticky header covers one row
+    const viewHeight = this.scroller.clientHeight - this.rowHeight; // the sticky header covers one row
     // scrollTop is clamped lazily after the list shrinks, so clamp it here.
-    const top = Math.min(this.scroller.scrollTop, Math.max(0, n * ROW_H - viewHeight));
-    const first = Math.max(0, Math.floor(top / ROW_H) - OVERSCAN);
-    const last = Math.min(n - 1, Math.ceil((top + viewHeight) / ROW_H) + OVERSCAN);
+    const top = Math.min(this.scroller.scrollTop, Math.max(0, n * this.rowHeight - viewHeight));
+    const first = Math.max(0, Math.floor(top / this.rowHeight) - OVERSCAN);
+    const last = Math.min(n - 1, Math.ceil((top + viewHeight) / this.rowHeight) + OVERSCAN);
     const want = new Set<string>();
     for (let i = first; i <= last; i++) {
       const id = this.order[i];
@@ -377,9 +392,9 @@ export class Grid {
       }
       if (rowEl.dataset.index !== String(index)) {
         rowEl.dataset.index = String(index);
-        rowEl.style.top = `${index * ROW_H}px`;
         rowEl.setAttribute("aria-rowindex", String(index + 2));
       }
+      rowEl.style.top = `${index * this.rowHeight}px`;
       rowEl.dataset.id = id;
       if (fill) {
         this.fillRow(rowEl, id);
@@ -563,11 +578,11 @@ export class Grid {
   /** Scrolls so the cell is visible and not hidden under the sticky header or columns. */
   private reveal(index: number, col: number, center = false): void {
     const s = this.scroller;
-    const viewHeight = s.clientHeight - ROW_H;
-    const top = index * ROW_H;
-    if (center) s.scrollTop = top - (viewHeight - ROW_H) / 2;
+    const viewHeight = s.clientHeight - this.rowHeight;
+    const top = index * this.rowHeight;
+    if (center) s.scrollTop = top - (viewHeight - this.rowHeight) / 2;
     else if (top < s.scrollTop) s.scrollTop = top;
-    else if (top + ROW_H > s.scrollTop + viewHeight) s.scrollTop = top + ROW_H - viewHeight;
+    else if (top + this.rowHeight > s.scrollTop + viewHeight) s.scrollTop = top + this.rowHeight - viewHeight;
 
     // On phones only the name column is sticky (see style.css).
     const wide = window.matchMedia("(min-width: 601px)").matches;
@@ -696,7 +711,7 @@ export class Grid {
         break;
       case "PageUp":
       case "PageDown": {
-        const page = Math.max(1, Math.floor((this.scroller.clientHeight - ROW_H) / ROW_H) - 1);
+        const page = Math.max(1, Math.floor((this.scroller.clientHeight - this.rowHeight) / this.rowHeight) - 1);
         this.focusPos(Math.max(0, row) + (key === "PageUp" ? -page : page), col);
         break;
       }

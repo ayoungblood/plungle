@@ -10,7 +10,8 @@ The plungle web page lets you load a codeplug exported from a CPS, edit it in a 
 * **Top area: Load and Export.** Load reads your files. Export saves or converts the working copy. Click the selected tab again to collapse the area.
 * **Editor toolbar:** Undo and Redo, the **Check against** radio, the name of the open codeplug, the unsaved marker, and the autosave status.
 * **Editor tabs:** Channels, Zones, Scan lists, Talkgroups, Talkgroup lists, Config, and Problems. Each tab label shows its item count and a badge for errors and warnings.
-* **Settings** (bottom of the page): bandplan, and discarding the saved working copy.
+* **Settings** (top right): **Dark / Light**, **Compact / Comfy**, bandplan, and discarding the saved working copy. Appearance is remembered in this browser; the default is dark and compact. Touch devices keep larger controls in either mode.
+* **More** (each editor toolbar): less frequent actions such as Move, group membership, Select matching, Find and replace, and the duplication membership option.
 
 ## 2. Load a codeplug
 
@@ -48,7 +49,7 @@ Each tab is a table with one row per item. Fields that do not apply to a row (fo
 
 * **Edit in place:** select a cell and type, press **F2**, or double-click it. **Enter** saves and moves down, **Tab** saves and moves right, **Escape** cancels. If a value is not valid, the message appears under the cell and the editor stays open. Clicking elsewhere saves a value you changed; a choice list (such as Mode) changes nothing unless you pick a value.
 * **Item form:** press **Shift+Enter** on a row, double-click its **#** cell, or use **Open** in the toolbar. The form shows every field of the item; on a narrow screen it opens full-screen. Previous and Next step through the items.
-* **Add...** opens a form for a new item. **Duplicate** copies the selected items (Ctrl/Cmd+D). Tick **Also add copies to the same zones and scan lists** (channels) or **...talkgroup lists** (talkgroups) to put the copies in the same groups.
+* **Add...** opens a form for a new item. **Duplicate** copies the selected items (Ctrl/Cmd+D). Under **More**, tick **Also add copies to the same zones and scan lists** (channels) or **...talkgroup lists** (talkgroups) to put the copies in the same groups.
 * **Delete** removes the selected items (or the focused row). The notice that follows lists everything removed, such as zone members, and offers **Undo**.
 * Every change can be undone. See the shortcuts table below.
 
@@ -59,7 +60,7 @@ Changing a channel's **Mode** converts it with defaults. Tones, talkgroups, or c
 ## 5. Organize
 
 * **Sort:** click a column header to sort by it (ascending, then descending, then off). A banner shows the sort and offers **Clear sort**. Sorting does not change the codeplug order. To keep the sorted order, click **Make this the channel order** (or the matching name for the tab). That is one undo step.
-* **Move:** drag a row by its **#** cell, or select rows and press Alt+Up or Alt+Down. **Move** offers **To top**, **To bottom**, and **To position...**. Dragging and moving are off while a sort or filter is active.
+* **Move:** drag a row by its **#** cell, or select rows and press Alt+Up or Alt+Down. **More → Move** offers **To top**, **To bottom**, and **To position...**. Dragging and moving are off while a sort or filter is active.
 * **Filter:** type in **Filter rows** (matches any cell, ignores case), or use the **FM**, **AM**, and **DMR** chips. **Showing X of Y** shows what is visible. Escape clears the text. Rows hidden by the filter are deselected, so Delete, Duplicate, and the other actions only affect the rows you can see.
 * **Zones, scan lists, and talkgroup lists** have a member panel beside the table. Select one group to see its members. Use **Up**, **Down**, and **Remove** to order them, and **Add channels...** (or **Add talkgroups...**) to pick items with checkboxes. New members go to the end, in codeplug order.
 * **Config** shows the radio IDs (edited like any table), the source files and their encodings, and driver-specific settings (read-only).
@@ -73,7 +74,7 @@ To set the same value on the selection from the grid, type the value and press C
 
 ## 7. Select matching
 
-**Select matching...** (the toolbar of each tab) selects the items that meet criteria you set, such as "all DMR channels in the 70 cm band" or "talkgroups with numbers above 3000".
+**More → Select matching...** (each editor tab) selects the items that meet criteria you set, such as "all DMR channels in the 70 cm band" or "talkgroups with numbers above 3000".
 
 1. Choose **All of these criteria** or **Any of these criteria** under **Match**.
 2. Click **Add criterion** for each test. A row has a **Not** box, a field, an operator, and a value. The fields are the columns of the table. Channels also have **Band** (the RX frequency is in a bandplan band), **Position**, and **In zone** or **In scan list**. Talkgroups also have **In talkgroup list**.
@@ -89,7 +90,7 @@ On talkgroups, scan lists, and talkgroup lists, the **Used by** column counts th
 
 ## 8. Find and replace
 
-**Find and replace...** (the toolbar of each tab) changes text in item names.
+**More → Find and replace...** (each editor tab) changes text in item names.
 
 1. **Find**: the text to look for. It is plain text, not a pattern. Turn on **Match case** if capitals must match.
 2. **Replace with**: the new text. Leave it empty to delete the found text.
