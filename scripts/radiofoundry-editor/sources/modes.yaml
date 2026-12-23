@@ -1,0 +1,76 @@
+---
+version: 0.15.1
+settings:
+  defaultID: id1
+  boot: {message1: Modes Test, message2: Q0TST}
+radioIDs:
+  - dmr: {id: id1, name: Q0TST, number: 9990567}
+contacts:
+  - dmr: {id: cont1, name: TG 3100, type: GroupCall, number: 3100}
+  - dmr: {id: cont2, name: TG 91, type: GroupCall, number: 91}
+  - dmr: {id: cont3, name: Unit 1234, type: PrivateCall, number: 1234}
+groupLists:
+  - {id: grp1, name: Trunk, contacts: [cont1, cont2]}
+channels:
+  - dmr: {id: ch1, name: T3 Talk, rxFrequency: 441.1 MHz, txFrequency: 446.1 MHz, colorCode: 1, timeSlot: TS1, contact: cont1, groupList: grp1,
+      radioFoundry: {mode: T3, system: sys1, transmit: true, acceptInvalidCrc: true}}
+  - dmr: {id: ch2, name: T3 Listen, rxFrequency: 441.1 MHz, txFrequency: 446.1 MHz, colorCode: 1, timeSlot: TS1, contact: cont2,
+      radioFoundry: {mode: T3, system: sys1, transmit: false, noFallback: true}}
+  - dmr: {id: ch3, name: P25 Trunk, rxFrequency: 441.2 MHz, txFrequency: 446.2 MHz, contact: cont2,
+      radioFoundry: {mode: P25T, system: sys2, transmit: false, fallback: ch12, settings: {followAll: true}}}
+  - fm: {id: ch4, name: P25 Simplex, rxFrequency: 441.3 MHz, txFrequency: 441.3 MHz,
+      radioFoundry: {mode: P25, ownFrequencies: true, settings: {squelch: 1, rxNac: 0x293, txNac: "34A"}}}
+  - fm: {id: ch5, name: P25 Rptr, rxFrequency: 441.35 MHz, txFrequency: 446.35 MHz,
+      radioFoundry: {mode: P25, ownFrequencies: true, transmit: false, settings: {squelch: 0, rxNac: ~, txNac: 0x293}}}
+  - dmr: {id: ch6, name: NXDN 4800, rxFrequency: 441.4 MHz, txFrequency: 446.4 MHz, contact: cont1,
+      radioFoundry: {mode: NXDN, system: sys3, ownFrequencies: true, settings: {rate9600: false, squelch: 1, rxRan: 5, txRan: 5}}}
+  - dmr: {id: ch7, name: NXDN 9600, rxFrequency: 441.45 MHz, txFrequency: 441.45 MHz, contact: cont3,
+      radioFoundry: {mode: NXDN, system: sys3, ownFrequencies: true, settings: {rate9600: true, squelch: 0, rxRan: 0, txRan: 1}}}
+  - dmr: {id: ch8, name: AES Secure, rxFrequency: 441.5 MHz, txFrequency: 446.5 MHz, colorCode: 2, timeSlot: TS2, contact: cont1,
+      radioFoundry: {mode: AES, system: sys4, ownFrequencies: true}}
+  - fm: {id: ch9, name: YSF DN, rxFrequency: 441.6 MHz, txFrequency: 446.6 MHz,
+      radioFoundry: {mode: YSF, ownFrequencies: true, settings: {txDgid: 10, rxDgid: 0, txVw: false}}}
+  - fm: {id: ch10, name: YSF VW, rxFrequency: 441.65 MHz, txFrequency: 441.65 MHz,
+      radioFoundry: {mode: YSF, ownFrequencies: true, settings: {txDgid: 0, rxDgid: 20, txVw: true}}}
+  - dmr: {id: ch11, name: DMR Bad CRC, rxFrequency: 439.5 MHz, txFrequency: 431.9 MHz, colorCode: 1, timeSlot: TS1, contact: cont1,
+      radioFoundry: {acceptInvalidCrc: true}}
+  - fm: {id: ch12, name: FM Plain, rxFrequency: 146.52 MHz, txFrequency: 146.52 MHz, bandwidth: Wide}
+zones:
+  - {id: zone1, name: Modes, A: [ch1, ch2, ch3, ch4, ch5, ch6, ch7, ch8, ch9, ch10, ch11, ch12]}
+radioFoundry:
+  systems:
+    - id: sys1
+      type: T3
+      name: Ham Trunk
+      transmit: true
+      authenticates: false
+      sharing: identity
+      fallback: ch11
+      settings: {model: 2, net: 7, category: a, colorCode: 1, allCalls: true, emergencyAny: true, followAll: false, learnSystem: true,
+        privateCalls: true, registerTalkgroups: true, acceptAls: true, acceptKill: false, noRoaming: false, acceptStun: false, ipGateway: true,
+        fallbackHold: 30, planBaseHz: 440 MHz, planFirstLcn: 1, planSep: 3, planTxLow: true, planNoLearn: false, planSplitHz: 5 MHz,
+        leaveDbm: -110, powerSave: 2, sites: [1, 2]}
+      entries:
+        - {chan: 1, control: true, rxHz: 441.1 MHz, txHz: 446.1 MHz, cc: 1}
+        - {chan: 2, control: true, rxHz: 441.15 MHz, txHz: 446.15 MHz}
+        - {chan: 3, control: false, rxHz: 441.175 MHz, txHz: 446.175 MHz, cc: 3}
+    - id: sys2
+      type: P25T
+      name: Ham P25
+      transmit: false
+      ownId: 9990567
+      sharing: whole
+      settings: {wacn: 0xA4321, sysid: 0x2A1, ccNac: ~, skipEnc: true, planOnly: false, noReg: true, holdS: 3, roamDbm: -100}
+      entries:
+        - {cls: 2, group: 1, baseHz: 441 MHz, spacingHz: 12500, txOffsetHz: 5000000, bwHz: 12500}
+        - {cls: 2, group: 2, baseHz: 441 MHz, spacingHz: 6250, txOffsetHz: 5000000, bwHz: 12500, tdma: true, slots: 2}
+        - {cls: 1, group: 0, rfss: 1, site: 1}
+        - {cls: 1, group: 1, rfss: 1, site: ~}
+        - {cls: 0, group: 0, control: true, rxHz: 441.2 MHz, txHz: 446.2 MHz, iden: 1, chanNo: 16}
+    - {id: sys3, type: NXDN, name: NX Net, ownId: 1234, sharing: off}
+    - {id: sys4, type: AES, name: AES Net, settings: {network: 3}}
+  modeSettings:
+    P25: {unitId: 9990567}
+    NXDN: {unitId: 1234}
+    YSF: {callsign: Q0TST}
+...

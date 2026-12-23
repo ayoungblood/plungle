@@ -1,0 +1,15 @@
+---
+version: 0.15.1
+settings:
+  defaultID: id1
+  boot:
+    message1: ""
+    message2: ""
+radioIDs:
+  - dmr: {id: id1, name: ID, number: 0}
+contacts: []
+groupLists: []
+channels: []
+zones: []
+positioning: []
+...

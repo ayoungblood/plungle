@@ -288,7 +288,7 @@ A mode the target radio does not support.
 
 **Frequency not supported by target** (error)
 
-A frequency outside the target radio's range.
+A frequency outside the target radio's range. The `radiofoundry` writer reports it as a warning for a frequency the Codeplug Editor cannot store (1 GHz or more); that channel is still written.
 
 ### V0303
 

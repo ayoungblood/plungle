@@ -25,6 +25,7 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 * **All**: manual CPS import verification checklist per driver, results recorded in CONTINUITY.md (P1).
 * **alinco_djmd5t** (when ported): verify power levels with a power meter (CSV `Low/Mid/High/Turbo` vs. manual 0.2/1/2.5/5 W; legacy mapped 1/2.5/5/7 W) (P3).
 * **anytone_x78**: model more of the export (APRS, roaming, optional settings, receive group call lists, encryption flags, talker alias); decide which belong in the shared model and which stay driver-specific (P2).
+* **radiofoundry**: support RadioFoundry's other channel kinds (P25, P25 trunked, NXDN, YSF, DMR AES, DMR Tier III trunked) and their systems, instead of reading them as plain FM/DMR channels with a warning. Needs a model for these modes and for trunked systems; `fixtures/radiofoundry/modes.yaml` has one of each (P2).
 * **opengd77_rt3s**: TS override on contacts, talker alias columns, APRS, location, VOX/beep/eco columns (P2); verify on other OpenGD77 radios (P3).
 * **chirp_generic**: test against real CHIRP imports; the less common tone/cross modes (P2).
 * **anytone_x78**: verify on the CPS that a partial package (six modeled files plus `.LST`) imports, whether the `.LST` is needed, Turbo = 7 W, the 220-225 MHz and 480 MHz range limits, and the list sizes (P1). D578UV: its real wattage per power level, then a dialect with its own levels; until then output for the 578 layout warns that power is chosen from D878UV wattages (P2).

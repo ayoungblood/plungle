@@ -1,0 +1,25 @@
+---
+version: 0.15.1
+settings:
+  defaultID: id1
+  boot: {message1: RadioFoundry, message2: Q0TST}
+radioIDs:
+  - dmr: {id: id1, name: Q0TST, number: 9990567}
+contacts:
+  - dmr: {id: cont1, name: Local 9, type: GroupCall, number: 9}
+  - dmr: {id: cont2, name: Worldwide, type: GroupCall, number: 91}
+  - dmr: {id: cont3, name: TAC 310, type: GroupCall, number: 310}
+  - dmr: {id: cont4, name: Parrot, type: PrivateCall, number: 9990}
+groupLists:
+  - {id: grp1, name: Repeater, contacts: [cont1, cont2, cont3]}
+channels:
+  - fm: {id: ch1, name: 2m Calling, rxFrequency: 146.52 MHz, txFrequency: 146.52 MHz, power: High, bandwidth: Wide}
+  - fm: {id: ch2, name: Club Rptr, rxFrequency: 147.06 MHz, txFrequency: 147.66 MHz, power: High, bandwidth: Wide, txTone: {ctcss: 100 Hz}}
+  - fm: {id: ch3, name: 70cm Calling, rxFrequency: 446 MHz, txFrequency: 446 MHz, power: Low, bandwidth: Narrow}
+  - dmr: {id: ch4, name: DMR Rptr TS1, rxFrequency: 439.5625 MHz, txFrequency: 431.9625 MHz, power: High, colorCode: 1, timeSlot: TS1, contact: cont1, groupList: grp1}
+  - dmr: {id: ch5, name: DMR Rptr TS2, rxFrequency: 439.5625 MHz, txFrequency: 431.9625 MHz, power: High, colorCode: 1, timeSlot: TS2, contact: cont2, groupList: grp1}
+  - dmr: {id: ch6, name: DMR Simplex, rxFrequency: 441 MHz, txFrequency: 441 MHz, power: Low, colorCode: 1, timeSlot: TS1, contact: cont4}
+zones:
+  - {id: zone1, name: Local, A: [ch1, ch2, ch3, ch4, ch5, ch6]}
+  - {id: zone2, name: DMR, A: [ch4, ch5, ch6]}
+...

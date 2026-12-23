@@ -12,7 +12,7 @@ use super::read::{
 };
 use super::yaml::{self, Map, Node};
 use super::{Dialect, OUTPUT_FILE, TimeoutStyle, VERSION};
-use crate::diagnostics::{Code, Diagnostic, Diagnostics, ItemKind};
+use crate::diagnostics::{Code, Diagnostic, Diagnostics, ItemKind, Severity};
 use crate::model::{CallType, Channel, Codeplug, Extras, Id, Mode, NameIndex, TxPermit};
 use crate::package::FileSet;
 use crate::values::{Frequency, Power, Squelch, Timeout, Timeslot, Tone};
@@ -773,6 +773,7 @@ impl<'a> Writer<'a> {
         } else {
             c.tx_frequency
         };
+        self.report_unstorable(c, tx);
         entries.push((
             "rxFrequency",
             self.frequency(c, "rx_frequency", c.rx_frequency),
@@ -936,6 +937,35 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// Warns about a channel whose frequency the program cannot store. The channel is still
+    /// written (it may be wanted there, and the program points it out), unlike a channel with no
+    /// frequency at all.
+    fn report_unstorable(&mut self, c: &Channel, tx: Frequency) {
+        let Some(max) = self.d.max_frequency else {
+            return;
+        };
+        let (field, f) = if c.rx_frequency > max {
+            ("rx_frequency", c.rx_frequency)
+        } else if tx > max {
+            ("tx_frequency", tx)
+        } else {
+            return;
+        };
+        let mut d = Diagnostic::new(
+            Code::FrequencyUnsupported,
+            format!(
+                "The channel \"{}\" uses {f}, but {} cannot store frequencies above {max}: it will show the channel as an error and not save or write the codeplug until you change or delete it",
+                c.name, self.d.program
+            ),
+        )
+        .file(OUTPUT_FILE)
+        .item(ItemKind::Channel, c.id.as_str(), &c.name)
+        .field(field)
+        .help("The channel was written anyway. Delete it there, or keep it in a codeplug for a radio that covers this band.");
+        d.severity = Severity::Warning;
+        self.diags.push(d);
+    }
+
     /// Frequencies on the 10 Hz grid, in MHz without trailing zeros; others are rounded.
     fn frequency(&mut self, c: &Channel, field: &str, f: Frequency) -> Node {
         let rounded = Frequency::from_hz(f.hz().saturating_add(5) / 10 * 10);
@@ -1000,8 +1030,11 @@ impl<'a> Writer<'a> {
         plain(level.to_string())
     }
 
-    /// RadioFoundry's levels are names with no fixed wattage. A level kept from a read is
-    /// written back; a power in watts picks the level below it (inferred, not verified).
+    /// The levels are names with no fixed wattage (it depends on the radio). A level kept from a
+    /// read is written back. A power in watts picks the highest level whose wattage does not
+    /// exceed it, using the RadioFoundry editor's own estimates (its CHIRP export: Min 1 W, Low
+    /// 2 W, Mid 5 W, High and Max 10 W), so the radio should not transmit more than requested.
+    /// Max is never chosen: it is not estimated higher than High.
     fn power(&mut self, c: &Channel) -> Node {
         let Power::Milliwatts(mw) = c.power else {
             let kept = self.stored(&c.extras, "power");
@@ -1011,22 +1044,22 @@ impl<'a> Writer<'a> {
             };
         };
         let level = match mw {
-            0..1000 => "Min",
-            1000..3000 => "Low",
-            3000..5000 => "Mid",
-            5000..7000 => "High",
-            _ => "Max",
+            0..2000 => "Min",
+            2000..5000 => "Low",
+            5000..10_000 => "Mid",
+            _ => "High",
         };
-        self.changed(
-            c,
-            "power",
+        let requested = Power::Milliwatts(mw);
+        let message = if mw < 1000 {
             format!(
-                "Power {} was written as the level \"{level}\"; qdmr names levels (Min, Low, Mid, High, Max) without watts, and the level whose assumed power range holds the requested power was chosen (the ranges are a guess, not measured)",
-                Power::Milliwatts(mw)
-            ),
-            &Power::Milliwatts(mw).to_string(),
-            level,
-        );
+                "Power {requested} was written as \"Min\", the lowest level, which the RadioFoundry editor estimates at 1 W: more than requested"
+            )
+        } else {
+            format!(
+                "Power {requested} was written as \"{level}\", the highest level that should not exceed it (the file has no wattages; the RadioFoundry editor estimates Min 1 W, Low 2 W, Mid 5 W, High 10 W, but the real power depends on the radio)"
+            )
+        };
+        self.changed(c, "power", message, &requested.to_string(), level);
         plain(level)
     }
 

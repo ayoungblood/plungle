@@ -661,7 +661,7 @@ fn power_levels_are_kept_and_watts_are_rounded_down_with_a_warning() {
     let mut c = fm_channel("a", "A", "146.52");
     c.power = Power::Milliwatts(4000);
     let (text, diags) = one_channel(c);
-    assert!(text.contains("power: Mid"), "{text}");
+    assert!(text.contains("power: Low"), "{text}");
     assert_eq!(by_code(&diags, Code::ValueChanged).len(), 1);
     let (cp, _) = parse_text(
         "channels:\n  - fm:\n      name: X\n      rxFrequency: 146.52\n      power: Max\n",

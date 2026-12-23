@@ -4,7 +4,8 @@
 //! Codeplug Editor opens and saves the same file, plus an optional `radioFoundry` block that
 //! holds what qdmr has no key for. The format is documented by RadioFoundry at
 //! <https://radiofoundry.org/docs/spec/qdmr-yaml.html>; the fixtures are real qdmr 0.11.2 exports
-//! (`fixtures/qdmr/`) and two hand-written RadioFoundry examples (`fixtures/radiofoundry/`).
+//! (`fixtures/qdmr/`), files saved by the RadioFoundry Codeplug Editor and two hand-written
+//! RadioFoundry examples (`fixtures/radiofoundry/`).
 //!
 //! This module holds what the dialects of the format have in common; [`read`] and [`write`] hold
 //! the conversion, [`yaml`] the YAML reading and writing. A [`Dialect`] says what differs
@@ -59,6 +60,8 @@ pub struct Dialect {
     pub always_opengd77_block: bool,
     /// How channel timeouts are written.
     pub timeouts: TimeoutStyle,
+    /// The highest frequency the program can store, if it has a limit for every radio.
+    pub max_frequency: Option<Frequency>,
     /// How sure [`detect`] is about each kind of file.
     pub detect: DetectRanks,
 }
@@ -110,12 +113,10 @@ pub static RADIOFOUNDRY: Dialect = Dialect {
         can_generate: true,
         limits: Limits {
             modes: &[ModeKind::Fm, ModeKind::Dmr],
-            // The ranges differ per radio: most cover 136-174 and 400-480 MHz, but the MD-380
-            // has one band only and the RT10 is 902-928 MHz. These are the common ones.
-            frequency_ranges: &[
-                (Frequency::from_mhz(136), Frequency::from_mhz(174)),
-                (Frequency::from_mhz(400), Frequency::from_mhz(480)),
-            ],
+            // The ranges differ per radio (most cover 136-174 and 400-480 MHz, the RT10 is
+            // 902-928 MHz), so none are declared: the bandplan check warns about frequencies
+            // outside its bands, and the writer about what the editor cannot store at all.
+            frequency_ranges: &[],
             channels: Some(1024),
             channel_name_len: Some(16),
             zones: Some(68),
@@ -150,6 +151,9 @@ pub static RADIOFOUNDRY: Dialect = Dialect {
     scan_list_key: "scanList",
     always_opengd77_block: true,
     timeouts: TimeoutStyle::Steps15,
+    // The channel record holds 8 BCD digits of 10 Hz, and the editor refuses 1 GHz or more
+    // (`validate` in its model.js, build 99a4c0ca).
+    max_frequency: Some(Frequency::from_hz(999_999_990)),
     detect: DetectRanks {
         marked: Detection::Certain,
         versioned: Detection::Likely,
@@ -217,6 +221,7 @@ pub static QDMR: Dialect = Dialect {
     scan_list_key: "scanListRef",
     always_opengd77_block: false,
     timeouts: TimeoutStyle::Seconds,
+    max_frequency: None,
     detect: DetectRanks {
         marked: Detection::Likely,
         versioned: Detection::Certain,

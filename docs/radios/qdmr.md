@@ -59,7 +59,7 @@ plungle still reports what it changes itself (see the next section), and it stil
 
 * **TX timeout.** Written as plain seconds (`timeout: 180`). `0` (or off) is written as `0`, which qdmr reads as off. Reading accepts plain seconds, units (`3 min`, `45 s`, `500 ms`, `1 h`), `0`, `off`, `none`, `disabled` and `infinite`. plungle never writes `infinite`.
 * **Squelch.** qdmr levels 0 to 10. Read: 1 to 10 are 10 % to 100 %, and 0 is **open squelch** (not the radio's default). Write: rounded to the nearest 10 %; 0 % is written as 0. Only `!default` means the global setting.
-* **Power.** qdmr names levels (`Min`, `Low`, `Mid`, `High`, `Max`) with no wattage in the file. A level read from a qdmr file is written back unchanged. A power in watts (from another CPS) is written as the level whose band holds it: under 1 W `Min`, 1 to under 3 W `Low`, 3 to under 5 W `Mid`, 5 to under 7 W `High`, 7 W and up `Max` (inferred, the same as `radiofoundry`). Every such change is reported.
+* **Power.** qdmr names levels (`Min`, `Low`, `Mid`, `High`, `Max`) with no wattage in the file. A level read from a qdmr file is written back unchanged. A power in watts (from another CPS) is written as the highest level estimated not to exceed it, using the RadioFoundry editor's estimates (Min 1 W, Low 2 W, Mid 5 W, High 10 W): under 2 W `Min`, 2 to under 5 W `Low`, 5 to under 10 W `Mid`, 10 W and up `High`; `Max` is never chosen (the same as `radiofoundry`). Every such change is reported.
 * **Frequencies.** Written in MHz with the unit (`146.52 MHz`), on the 10 Hz grid. Finer values are rounded and reported.
 * **Tones.** CTCSS as `{ctcss: 67 Hz}`; DCS as the code's digits without leading zeros, with a minus sign for an inverted code (`{dcs: 23}`, `{dcs: -754}`). Reading also accepts `{ctcss: 67}`, `{ctcss: 67.0 Hz}` and `{dcs: i037}` (`i` means inverted, as a minus sign does). No tone is `~`.
 * **TX admit.** Kept. A value the channel type does not have (for example `Tone` on a DMR channel) is written as `Free` and reported.
@@ -82,7 +82,7 @@ Not verified (nothing was run through qdmr):
 
 * **Nothing has been run through `dmrconf verify`, loaded into qdmr, or written to a radio.**
 * The DCS numeric base (written as octal digits, inferred from the qdmr fixtures and the manual's examples).
-* The power thresholds (inferred; qdmr's wattage per level depends on the radio).
+* The power estimates (the RadioFoundry editor's; qdmr's wattage per level depends on the radio).
 * The `dmrconf` command line in the export text is taken from plungle's driver text, not from `dmrconf --help`.
 
 Unknown (to test against qdmr 0.15.1):

@@ -1,0 +1,1077 @@
+---
+version: 0.15.1
+settings:
+  defaultID: id1
+  boot:
+    message1: Enumerate Test
+    message2: Every Field
+  gnss:
+    fixedPositionEnabled: true
+    fixedPosition: DM79ma
+  dmr:
+    privateCallHangTime: 5 s
+    groupCallHangTime: 3 s
+radioIDs:
+  - dmr: {id: id1, name: Q0TST, number: 9990567}
+  - dmr: {id: id2, name: "9990654", number: 9990654}
+contacts:
+  - dmr: {id: cont1, name: Group Plain, ring: false, type: GroupCall, number: 3100, openGD77: {timeSlotOverride: None}}
+  - dmr: {id: cont2, name: Group TS1, ring: false, type: GroupCall, number: 3101, openGD77: {timeSlotOverride: TS1}}
+  - dmr: {id: cont3, name: Private TS2, ring: false, type: PrivateCall, number: 9990123, openGD77: {timeSlotOverride: TS2}}
+  - dmr: {id: cont4, name: All Call, ring: false, type: AllCall, number: 16777215, openGD77: {timeSlotOverride: None}}
+  - dmr: {id: cont5, name: Sixteen Chars Ok, ring: false, type: GroupCall, number: 16777214, openGD77: {timeSlotOverride: None}}
+  - dtmf: {id: cont6, name: Gate, number: "123*#A"}
+  - dtmf: {id: cont7, name: Digits BCD, number: 0BCD}
+groupLists:
+  - {id: grp1, name: Three Groups, contacts: [cont1, cont2, cont5]}
+  - {id: grp2, name: Empty List, contacts: []}
+channels:
+  - fm:
+      id: ch1
+      name: Power Min
+      rxFrequency: 146.4 MHz
+      txFrequency: 146.4 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: Min
+  - fm:
+      id: ch2
+      name: Power Low
+      rxFrequency: 146.41 MHz
+      txFrequency: 146.41 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: Low
+  - fm:
+      id: ch3
+      name: Power Mid
+      rxFrequency: 146.42 MHz
+      txFrequency: 146.42 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: Mid
+  - fm:
+      id: ch4
+      name: Power High
+      rxFrequency: 146.43 MHz
+      txFrequency: 146.43 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Wide
+      power: High
+  - fm:
+      id: ch5
+      name: Power Max
+      rxFrequency: 146.44 MHz
+      txFrequency: 146.44 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Wide
+      power: Max
+  - fm:
+      id: ch6
+      name: Power Default
+      rxFrequency: 146.45 MHz
+      txFrequency: 146.45 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Wide
+      power: !default ""
+  - fm:
+      id: ch7
+      name: CTCSS Both
+      rxFrequency: 147.06 MHz
+      txFrequency: 147.66 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: {ctcss: 67 Hz}
+      txTone: {ctcss: 254.1 Hz}
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch8
+      name: CTCSS TX Only
+      rxFrequency: 147.12 MHz
+      txFrequency: 147.72 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: {ctcss: 100 Hz}
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch9
+      name: DCS Normal
+      rxFrequency: 447.1 MHz
+      txFrequency: 442.1 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: {dcs: 23}
+      txTone: {dcs: 754}
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch10
+      name: DCS Inverted
+      rxFrequency: 447.2 MHz
+      txFrequency: 442.2 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: {dcs: -23}
+      txTone: {dcs: -754}
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch11
+      name: DCS RX CTCSS TX
+      rxFrequency: 447.3 MHz
+      txFrequency: 442.3 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: {dcs: 411}
+      txTone: {ctcss: 88.5 Hz}
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch12
+      name: Squelch 1
+      rxFrequency: 146.46 MHz
+      txFrequency: 146.46 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: 1
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch13
+      name: Squelch 5
+      rxFrequency: 146.47 MHz
+      txFrequency: 146.47 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: 5
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch14
+      name: Squelch 10
+      rxFrequency: 146.48 MHz
+      txFrequency: 146.48 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: 10
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch15
+      name: TOT 15 s
+      rxFrequency: 146.49 MHz
+      txFrequency: 146.49 MHz
+      timeout: 15 s
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch16
+      name: TOT 3 min
+      rxFrequency: 146.5 MHz
+      txFrequency: 146.5 MHz
+      timeout: 3 min
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch17
+      name: TOT Max
+      rxFrequency: 146.51 MHz
+      txFrequency: 146.51 MHz
+      timeout: 3825 s
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch18
+      name: RX Only Air
+      rxFrequency: 121.5 MHz
+      txFrequency: 121.5 MHz
+      timeout: !default ""
+      rxOnly: true
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch19
+      name: RX Only NOAA
+      rxFrequency: 162.55 MHz
+      txFrequency: 162.55 MHz
+      timeout: !default ""
+      rxOnly: true
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Wide
+      power: !default ""
+  - fm:
+      id: ch20
+      name: VOX On
+      rxFrequency: 146.52 MHz
+      txFrequency: 146.52 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: 1
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch21
+      name: Skip Zone
+      rxFrequency: 146.53 MHz
+      txFrequency: 146.53 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: true
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch22
+      name: Skip All
+      rxFrequency: 146.54 MHz
+      txFrequency: 146.54 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: true
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch23
+      name: No Beep No Eco
+      rxFrequency: 146.55 MHz
+      txFrequency: 146.55 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: false
+        powerSave: false
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch24
+      name: Location
+      rxFrequency: 146.56 MHz
+      txFrequency: 146.56 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: DM79ma
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch25
+      name: APRS 144.39
+      rxFrequency: 144.39 MHz
+      txFrequency: 144.39 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Wide
+      aprs: aprs1
+      power: !default ""
+  - fm:
+      id: ch26
+      name: 220 Rptr
+      rxFrequency: 224.1 MHz
+      txFrequency: 222.5 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: {ctcss: 103.5 Hz}
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch27
+      name: Odd Step 5k
+      rxFrequency: 146.525 MHz
+      txFrequency: 146.525 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - fm:
+      id: ch28
+      name: Odd Step 2.5k
+      rxFrequency: 446.0025 MHz
+      txFrequency: 446.0025 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      squelch: !default ""
+      admit: Always
+      rxTone: ~
+      txTone: ~
+      bandwidth: Narrow
+      power: !default ""
+  - dmr:
+      id: ch29
+      name: CC0 TS1
+      rxFrequency: 439.1 MHz
+      txFrequency: 434.1 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 0
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont1
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch30
+      name: CC15 TS2
+      rxFrequency: 439.2 MHz
+      txFrequency: 434.2 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 15
+      timeSlot: TS2
+      radioId: !default ""
+      contact: cont2
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch31
+      name: Group List
+      rxFrequency: 439.3 MHz
+      txFrequency: 434.3 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      groupList: grp1
+      contact: cont1
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch32
+      name: Empty GroupList
+      rxFrequency: 439.31 MHz
+      txFrequency: 434.31 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      groupList: grp2
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch33
+      name: Private Call
+      rxFrequency: 439.4 MHz
+      txFrequency: 434.4 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 2
+      timeSlot: TS2
+      radioId: !default ""
+      contact: cont3
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch34
+      name: All Call
+      rxFrequency: 439.5 MHz
+      txFrequency: 434.5 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 3
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont4
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch35
+      name: No Contact
+      rxFrequency: 439.6 MHz
+      txFrequency: 434.6 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 4
+      timeSlot: TS1
+      radioId: !default ""
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch36
+      name: Club Radio ID
+      rxFrequency: 439.7 MHz
+      txFrequency: 434.7 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: id2
+      contact: cont1
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch37
+      name: Roaming
+      rxFrequency: 439.8 MHz
+      txFrequency: 434.8 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont1
+      roaming: !default ""
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch38
+      name: Talkaround
+      rxFrequency: 439.9 MHz
+      txFrequency: 434.9 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS2
+      radioId: !default ""
+      contact: cont1
+      extended:
+        talkaround: true
+      power: !default ""
+  - dmr:
+      id: ch39
+      name: Alias APRS Text
+      rxFrequency: 441.1 MHz
+      txFrequency: 441.1 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: APRS
+        talkerAliasTS2: Text
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont1
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch40
+      name: Alias Both
+      rxFrequency: 441.2 MHz
+      txFrequency: 441.2 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: Both
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont1
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch41
+      name: DMR RX Only
+      rxFrequency: 441.3 MHz
+      txFrequency: 441.3 MHz
+      timeout: !default ""
+      rxOnly: true
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont1
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch42
+      name: DMR TOT Power
+      rxFrequency: 441.4 MHz
+      txFrequency: 441.4 MHz
+      timeout: 1 min
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont1
+      extended:
+        talkaround: false
+      power: Min
+  - dmr:
+      id: ch43
+      name: DMR VOX Skip
+      rxFrequency: 441.5 MHz
+      txFrequency: 441.5 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: 1
+      openGD77:
+        scanZoneSkip: true
+        scanAllSkip: true
+        beep: true
+        powerSave: true
+        location: ""
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont1
+      extended:
+        talkaround: false
+      power: !default ""
+  - dmr:
+      id: ch44
+      name: DMR APRS Loc
+      rxFrequency: 441.6 MHz
+      txFrequency: 441.6 MHz
+      timeout: !default ""
+      rxOnly: false
+      vox: off
+      openGD77:
+        scanZoneSkip: false
+        scanAllSkip: false
+        beep: true
+        powerSave: true
+        location: FN31pr
+        talkerAliasTS1: None
+        talkerAliasTS2: None
+      admit: Always
+      colorCode: 1
+      timeSlot: TS1
+      radioId: !default ""
+      contact: cont1
+      aprs: aprs2
+      extended:
+        talkaround: false
+      power: !default ""
+zones:
+  - id: zone1
+    name: Analog
+    A: [ch1, ch2, ch3, ch4, ch5, ch6, ch7, ch8, ch9, ch10, ch11, ch12, ch13, ch14, ch15, ch16, ch17, ch18, ch19, ch20, ch21, ch22, ch23, ch24, ch25, ch26, ch27, ch28]
+    B: []
+  - id: zone2
+    name: Digital
+    A: [ch29, ch30, ch31, ch32, ch33, ch34, ch35, ch36, ch37, ch38, ch39, ch40, ch41, ch42, ch43, ch44]
+    B: []
+  - id: zone3
+    name: Split A
+    A: [ch1, ch29]
+    B: []
+  - id: zone4
+    name: Split B
+    A: [ch4, ch30]
+    B: []
+  - id: zone5
+    name: Empty Zone
+    A: []
+    B: []
+positioning:
+  - aprs:
+      id: aprs1
+      name: APRS US
+      revert: ch25
+      icon: Car
+      message: Mobile via RadioFoundry
+      opengd77:
+        transmitQSY: false
+        baud: 1200
+      destination: APN000-0
+      source: Q0TST-9
+      path: [WIDE1-1, WIDE2-1]
+  - aprs:
+      id: aprs2
+      name: Hiker
+      icon: Jogger
+      message: On foot
+      opengd77:
+        transmitQSY: true
+        baud: 300
+      destination: APN000-0
+      source: Q0TST-7
+      path: [WIDE1-1]
+...

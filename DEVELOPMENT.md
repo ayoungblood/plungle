@@ -40,6 +40,16 @@ npm run smoke                  # run the built wasm in Node against fixtures and
 
 More, including the manual browser checklist, in `web/README.md`.
 
+Checking `radiofoundry` output in the live RadioFoundry Codeplug Editor (headless Chrome, error reports off; set `CHROME_BIN` if Chrome is elsewhere):
+
+```sh
+cargo run -p plungle-cli -- convert radiofoundry radiofoundry fixtures/radiofoundry/enumerate.yaml /tmp/rf
+node scripts/radiofoundry-editor/editor.mjs /tmp/rf-out /tmp/rf/codeplug.yaml   # JSON report: import notes, Problems tab
+cmp fixtures/radiofoundry/enumerate.yaml /tmp/rf-out/codeplug.editor.yaml       # the editor saves the fixture again
+```
+
+The fixtures in `fixtures/radiofoundry/` (except `ham-*.yaml`) were made with `editor.mjs` from `scripts/radiofoundry-editor/sources/*.yaml` (and `NEW` for `default.yaml`), then renamed.
+
 ## Conventions
 
 * All logic lives in `plungle-core`; the CLI and the web front-end only gather input, call `plungle_core::ops`, and present the result.

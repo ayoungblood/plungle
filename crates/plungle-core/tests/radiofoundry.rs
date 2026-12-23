@@ -2,8 +2,8 @@
 //!
 //! `fixtures/qdmr/` holds real qdmr 0.11.2 exports (`dmrconf` output, older spelling: `analog` /
 //! `digital`, `!<!default>`, `scanListRef`). `fixtures/radiofoundry/` holds two hand-written
-//! examples from RadioFoundry's repository (docs/examples), which are NOT CPS exports: they are
-//! the only files here with `radioFoundry` blocks.
+//! examples from RadioFoundry's repository (`ham-*.yaml`, NOT CPS exports) and four files saved
+//! by the Codeplug Editor itself (build 99a4c0ca, Save > qdmr YAML; see CONTINUITY.md).
 
 // Integration tests are outside `cfg(test)`, so clippy.toml's allowances do not apply.
 #![allow(
@@ -36,6 +36,12 @@ const QDMR_FILES: [&str; 3] = [
 const RF_FILES: [&str; 2] = [
     "radiofoundry/ham-tier3.yaml",
     "radiofoundry/ham-p25-trunked.yaml",
+];
+const EDITOR_FILES: [&str; 4] = [
+    "radiofoundry/default.yaml",
+    "radiofoundry/basic.yaml",
+    "radiofoundry/enumerate.yaml",
+    "radiofoundry/modes.yaml",
 ];
 
 // --- helpers ---------------------------------------------------------------------------------
@@ -243,6 +249,8 @@ fn driver_is_registered_with_limits_from_the_spec() {
     assert_eq!(info.limits.talkgroup_lists, Some(76));
     assert_eq!(info.limits.talkgroups_per_list, Some(32));
     assert_eq!(info.limits.radio_id_name_len, Some(8));
+    // Ranges differ per radio, so none are declared; the bandplan check covers frequencies.
+    assert!(info.limits.frequency_ranges.is_empty());
     assert!(info.radios.iter().any(|r| r.contains("Retevis RT3S")));
     assert!(!info.export_instructions.is_empty() && !info.import_instructions.is_empty());
     assert!(drivers::all().iter().any(|d| d.info().id == "radiofoundry"));
@@ -586,6 +594,220 @@ fn parses_the_p25_trunked_example() {
         top.contains("wacn: 0x32350") && top.contains("sysid: ~"),
         "{top}"
     );
+}
+
+// --- the Codeplug Editor's own exports -------------------------------------------------------
+
+#[test]
+fn reads_the_editor_exports_without_problems() {
+    for path in EDITOR_FILES {
+        let (_, diags) = parse_ok(&fixture(path));
+        let problems: Vec<_> = diags
+            .iter()
+            .filter(|d| d.severity >= Severity::Warning)
+            .collect();
+        if path.ends_with("default.yaml") {
+            // A new codeplug has a radio ID numbered 0 ("no DMR ID yet").
+            assert_eq!(problems.len(), 1, "{problems:?}");
+            assert_eq!(problems[0].code, Code::RecordSkipped);
+        } else if path.ends_with("modes.yaml") {
+            // Every channel of a kind plungle cannot convert yet (all but the last two).
+            assert_eq!(problems.len(), 10, "{problems:?}");
+            assert!(problems.iter().all(|d| d.code == Code::UnsupportedFeature));
+        } else {
+            assert!(problems.is_empty(), "{path}: {problems:?}");
+        }
+    }
+}
+
+#[test]
+fn channels_of_a_radiofoundry_kind_are_read_as_plain_channels_with_a_warning() {
+    let (cp, diags) = parse_ok(&fixture("radiofoundry/modes.yaml"));
+    let warned = |name: &str| {
+        by_code(&diags, Code::UnsupportedFeature)
+            .into_iter()
+            .find(|d| d.location.item.as_ref().is_some_and(|i| i.name == name))
+            .map(|d| d.message.clone())
+    };
+    for (name, mode) in [
+        ("T3 Talk", "DMR Tier III trunked"),
+        ("P25 Trunk", "P25 trunked"),
+        ("P25 Simplex", "P25"),
+        ("NXDN 4800", "NXDN"),
+        ("AES Secure", "DMR AES (encrypted)"),
+        ("YSF VW", "YSF (System Fusion)"),
+    ] {
+        let message = warned(name).unwrap_or_else(|| panic!("no warning for {name}"));
+        assert!(message.contains(&format!("uses {mode},")), "{message}");
+    }
+    // A plain channel with only Accept Invalid CRC in its block is not one of them.
+    assert_eq!(warned("DMR Bad CRC"), None);
+    // RadioFoundry does not transmit on "P25 Rptr"; other formats would, so the warning says so.
+    let rptr = warned("P25 Rptr").unwrap();
+    assert!(rptr.contains("transmit: false"), "{rptr}");
+    assert!(!channel(&cp, "P25 Rptr").rx_only);
+    assert!(!warned("P25 Simplex").unwrap().contains("transmit: false"));
+}
+
+#[test]
+fn reads_every_field_of_the_editors_enumerate_export() {
+    let (cp, _) = parse_ok(&fixture("radiofoundry/enumerate.yaml"));
+    assert_eq!(cp.channels.len(), 44);
+    assert_eq!(cp.talkgroups.len(), 5);
+    assert_eq!(cp.talkgroup_lists.len(), 2);
+    assert_eq!(cp.radio_ids.len(), 2);
+    let zones: Vec<_> = cp
+        .zones
+        .iter()
+        .map(|z| (z.name.as_str(), z.channels.len()))
+        .collect();
+    // The editor splits a zone with an A and a B list into two zones on import.
+    assert_eq!(
+        zones,
+        [
+            ("Analog", 28),
+            ("Digital", 16),
+            ("Split A", 2),
+            ("Split B", 2),
+            ("Empty Zone", 0)
+        ]
+    );
+
+    // Power level names have no wattage: the model says "default" and the name is kept.
+    for level in ["Min", "Low", "Mid", "High", "Max"] {
+        let c = channel(&cp, &format!("Power {level}"));
+        assert_eq!(c.power, Power::Default);
+        assert_eq!(extra(&c.extras, "power"), Some(level));
+    }
+    assert_eq!(extra(&channel(&cp, "Power Default").extras, "power"), None);
+    assert_eq!(fm(channel(&cp, "Power Min")).bandwidth, FmSettings::NARROW);
+    assert_eq!(fm(channel(&cp, "Power High")).bandwidth, FmSettings::WIDE);
+
+    let tones = |name: &str| {
+        let f = fm(channel(&cp, name));
+        (f.rx_tone, f.tx_tone)
+    };
+    assert_eq!(tones("CTCSS Both"), (ctcss("67.0"), ctcss("254.1")));
+    assert_eq!(tones("CTCSS TX Only"), (None, ctcss("100.0")));
+    assert_eq!(tones("DCS Normal"), (dcs("D023N"), dcs("D754N")));
+    assert_eq!(tones("DCS Inverted"), (dcs("D023I"), dcs("D754I")));
+    assert_eq!(tones("DCS RX CTCSS TX"), (dcs("D411N"), ctcss("88.5")));
+    for (name, percent) in [("Squelch 1", 10), ("Squelch 5", 50), ("Squelch 10", 100)] {
+        assert_eq!(fm(channel(&cp, name)).squelch, Squelch::Percent(percent));
+    }
+    for (name, seconds) in [("TOT 15 s", 15), ("TOT 3 min", 180), ("TOT Max", 3825)] {
+        assert_eq!(channel(&cp, name).tx_timeout, Timeout::Seconds(seconds));
+    }
+    assert_eq!(channel(&cp, "Power Min").tx_timeout, Timeout::Default);
+    assert!(channel(&cp, "RX Only Air").rx_only && channel(&cp, "DMR RX Only").rx_only);
+    assert!(channel(&cp, "Skip Zone").scan.skip_zone);
+    assert!(channel(&cp, "Skip All").scan.skip_all);
+    assert_eq!(channel(&cp, "Odd Step 2.5k").rx_frequency, mhz("446.0025"));
+
+    // DMR fields and references.
+    let d = dmr(channel(&cp, "CC0 TS1"));
+    assert_eq!((d.color_code.value(), d.timeslot), (0, Timeslot::One));
+    let d = dmr(channel(&cp, "CC15 TS2"));
+    assert_eq!((d.color_code.value(), d.timeslot), (15, Timeslot::Two));
+    let list = dmr(channel(&cp, "Group List"))
+        .talkgroup_list
+        .clone()
+        .unwrap();
+    let list = cp.talkgroup_lists.iter().find(|l| l.id == list).unwrap();
+    assert_eq!(list.name, "Three Groups");
+    let tg = |name: &str| {
+        let id = dmr(channel(&cp, name)).talkgroup.clone().unwrap();
+        cp.talkgroup(&id).unwrap().clone()
+    };
+    assert_eq!(tg("Private Call").call_type, CallType::Private);
+    assert_eq!(
+        (tg("All Call").call_type, tg("All Call").number.value()),
+        (CallType::AllCall, 16_777_215)
+    );
+    assert_eq!(dmr(channel(&cp, "No Contact")).talkgroup, None);
+    let id = dmr(channel(&cp, "Club Radio ID")).radio_id.clone().unwrap();
+    let club = cp.radio_ids.iter().find(|r| r.id == id).unwrap();
+    assert_eq!(club.number.value(), 9_990_654);
+
+    // What plungle doesn't model is kept as the editor wrote it.
+    let kept = |name: &str, key: &str| extra(&channel(&cp, name).extras, key).map(str::to_string);
+    assert_eq!(kept("VOX On", "vox").as_deref(), Some("1"));
+    assert_eq!(
+        kept("No Beep No Eco", "openGD77.beep").as_deref(),
+        Some("false")
+    );
+    assert_eq!(
+        kept("Location", "openGD77.location").as_deref(),
+        Some("DM79ma")
+    );
+    assert_eq!(kept("APRS 144.39", "aprs").as_deref(), Some("aprs1"));
+    assert!(kept("Roaming", "roaming").is_some());
+    assert_eq!(
+        kept("Talkaround", "extended").as_deref(),
+        Some("{talkaround: true}")
+    );
+    assert_eq!(
+        kept("Alias Both", "openGD77.talkerAliasTS1").as_deref(),
+        Some("Both")
+    );
+    let group_ts1 = cp
+        .talkgroups
+        .iter()
+        .find(|t| t.name == "Group TS1")
+        .unwrap();
+    assert_eq!(
+        extra(&group_ts1.extras, "openGD77.timeSlotOverride"),
+        Some("TS1")
+    );
+    assert!(
+        extra(&cp.extras, "contacts.dtmf")
+            .unwrap()
+            .contains("123*#A")
+    );
+    assert!(
+        extra(&cp.extras, "positioning")
+            .unwrap()
+            .contains("icon: Jogger")
+    );
+    assert!(
+        extra(&cp.extras, "settings.gnss")
+            .unwrap()
+            .contains("DM79ma")
+    );
+}
+
+/// A YAML document as comparable data: map keys in any order, `key: ~` and `key: []` the same as
+/// no key, tags kept. The editor writes `rxTone: ~` and `positioning: []` where plungle leaves
+/// the key out; both mean "none".
+fn data(y: &Yaml) -> serde_json::Value {
+    use serde_json::Value;
+    match y {
+        Yaml::Mapping(m) => Value::Object(
+            m.iter()
+                .filter(|(_, v)| !v.is_null() && v.as_sequence().is_none_or(|s| !s.is_empty()))
+                .map(|(k, v)| (scalar(k), data(v)))
+                .collect(),
+        ),
+        Yaml::Sequence(s) => Value::Array(s.iter().map(data).collect()),
+        Yaml::Tagged(tag, inner) => Value::String(format!("{tag:?} {}", scalar(inner))),
+        other => Value::String(scalar(other)),
+    }
+}
+
+#[test]
+fn rewriting_an_editor_export_gives_back_the_same_data() {
+    // Checked in the editor too (2026-12-22): it opens plungle's files without notes and saves
+    // them byte for byte as the fixtures. default.yaml is left out here: its radio ID numbered 0
+    // is dropped, which the editor reads as the same "no DMR ID".
+    for path in &EDITOR_FILES[1..] {
+        let original = fixture_text(path);
+        let (cp, _) = parse_text(&original);
+        let (written, diags) = generate_text(&cp);
+        assert!(!diags.has_errors(), "{path}: {diags:?}");
+        let before = data(&Yaml::load_from_str(&original).unwrap()[0]);
+        let after = data(&Yaml::load_from_str(&written).unwrap()[0]);
+        assert_eq!(before, after, "{path}\n{written}");
+    }
 }
 
 // --- values and spellings --------------------------------------------------------------------
@@ -968,7 +1190,7 @@ fn as_written(cp: &Codeplug) -> Codeplug {
 
 #[test]
 fn parse_generate_parse_gives_the_same_codeplug() {
-    for path in QDMR_FILES.into_iter().chain(RF_FILES) {
+    for path in QDMR_FILES.into_iter().chain(RF_FILES).chain(EDITOR_FILES) {
         let (first, _) = parse_ok(&fixture(path));
         let (text, _) = generate_text(&first);
         let (second, diags) = parse_text(&text);
@@ -985,7 +1207,7 @@ fn parse_generate_parse_gives_the_same_codeplug() {
 
 #[test]
 fn the_radiofoundry_blocks_survive_a_round_trip() {
-    for path in RF_FILES {
+    for path in RF_FILES.into_iter().chain(["radiofoundry/modes.yaml"]) {
         let original = fixture_text(path);
         let (cp, _) = parse_text(&original);
         let (written, diags) = generate_text(&cp);
@@ -1017,7 +1239,7 @@ fn the_radiofoundry_blocks_survive_a_round_trip() {
 
 #[test]
 fn json_round_trip_generates_the_same_yaml() {
-    for path in QDMR_FILES {
+    for path in QDMR_FILES.into_iter().chain(EDITOR_FILES) {
         let (cp, _) = parse_ok(&fixture(path));
         let json = serde_json::to_string(&cp).unwrap();
         let back: Codeplug = serde_json::from_str(&json).unwrap();
@@ -1069,7 +1291,7 @@ fn writes_qdmr_015_layout() {
 
 #[test]
 fn top_level_keys_are_in_qdmr_order_and_every_reference_resolves() {
-    for path in QDMR_FILES.into_iter().chain(RF_FILES) {
+    for path in QDMR_FILES.into_iter().chain(RF_FILES).chain(EDITOR_FILES) {
         let (cp, _) = parse_ok(&fixture(path));
         assert_independent_read(&generate_text(&cp).0);
     }
@@ -1341,17 +1563,19 @@ fn tones_are_written_the_way_qdmr_writes_them() {
 
 #[test]
 fn power_is_rounded_down_to_a_named_level_and_reported() {
+    // The highest level whose estimated wattage (the editor's: Min 1, Low 2, Mid 5, High and Max
+    // 10 W) does not exceed the request; below 1 W only Min is left.
     for (mw, level) in [
         (0, "Min"),
         (999, "Min"),
-        (1000, "Low"),
-        (2999, "Low"),
-        (3000, "Mid"),
-        (4999, "Mid"),
-        (5000, "High"),
-        (6999, "High"),
-        (7000, "Max"),
-        (25_000, "Max"),
+        (1000, "Min"),
+        (1999, "Min"),
+        (2000, "Low"),
+        (4999, "Low"),
+        (5000, "Mid"),
+        (9999, "Mid"),
+        (10_000, "High"),
+        (25_000, "High"),
     ] {
         let mut c = fm_channel("a", "Power", "146.52");
         c.power = Power::Milliwatts(mw);
@@ -1658,6 +1882,44 @@ fn radio_id_names_are_cut_to_eight_characters() {
 }
 
 // --- limits and unsupported data ---------------------------------------------------------------
+
+#[test]
+fn frequencies_the_editor_cannot_store_are_written_with_a_warning() {
+    let mut repeater = fm_channel("a", "23cm Rptr", "1283.0125");
+    repeater.tx_frequency = mhz("1271.0125");
+    let mut crossband = fm_channel("b", "Cross", "446.0");
+    crossband.tx_frequency = mhz("1282.0");
+    let cp = codeplug_with(vec![
+        repeater,
+        crossband,
+        fm_channel("c", "Top", "999.99999"),
+    ]);
+    let (text, diags) = generate_text(&cp);
+    assert!(text.contains("rxFrequency: 1283.0125 MHz") && text.contains("txFrequency: 1282 MHz"));
+    let found = by_code(&diags, Code::FrequencyUnsupported);
+    let fields: Vec<_> = found
+        .iter()
+        .map(|d| {
+            assert_eq!(d.severity, Severity::Warning);
+            (
+                d.location.item.as_ref().unwrap().name.as_str(),
+                d.location.field.as_deref().unwrap(),
+            )
+        })
+        .collect();
+    // One warning per channel; 999.99999 MHz is the highest the editor stores.
+    assert_eq!(
+        fields,
+        [("23cm Rptr", "rx_frequency"), ("Cross", "tx_frequency")]
+    );
+    // Plain qdmr has no such limit.
+    let mut diags = Diagnostics::new();
+    drivers::find("qdmr")
+        .unwrap()
+        .generate(&cp, &GenerateOptions::default(), &mut diags)
+        .unwrap();
+    assert!(by_code(&diags, Code::FrequencyUnsupported).is_empty());
+}
 
 #[test]
 fn am_and_frequency_less_channels_are_left_out() {

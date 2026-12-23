@@ -1042,6 +1042,7 @@ impl Reader<'_> {
                 Self::keep_other_keys(item, &[&COMMON_CHANNEL_KEYS, &AM_CHANNEL_KEYS], &mut values);
                 Mode::Am(AmSettings { squelch })
             };
+            self.report_channel_kind(&who, item, kind, rx_only);
             cp.channels.push(Channel {
                 id: who.id.clone(),
                 name,
@@ -1058,6 +1059,42 @@ impl Reader<'_> {
             });
         }
         map
+    }
+
+    /// Warns about a channel of one of RadioFoundry's kinds (its `radioFoundry` block names a
+    /// `mode`). plungle has no model for these modes yet, so the channel reads as the plain FM or
+    /// DMR channel the record holds. The block is kept, so writing this format again restores the
+    /// kind, but another format gets an ordinary channel: in a different mode, and transmitting
+    /// even where RadioFoundry would not (`transmit: false`).
+    fn report_channel_kind(&mut self, who: &Who, item: &Map, kind: ModeKind, rx_only: bool) {
+        let Some(block) = item.get("radioFoundry").and_then(Node::as_map) else {
+            return;
+        };
+        let mode = match block.get("mode").map(Node::text) {
+            None | Some("") => return,
+            Some("T3") => "DMR Tier III trunked",
+            Some("P25") => "P25",
+            Some("P25T") => "P25 trunked",
+            Some("NXDN") => "NXDN",
+            Some("AES") => "DMR AES (encrypted)",
+            Some("YSF") => "YSF (System Fusion)",
+            Some(other) => other,
+        };
+        let mut message = format!(
+            "The channel \"{}\" uses {mode}, which plungle cannot convert yet; it is read as a plain {kind} channel. Written back for {} it keeps its mode, but other formats get an ordinary {kind} channel",
+            who.name, self.d.program
+        );
+        let no_tx = block.get("transmit").and_then(Node::as_bool) == Some(false);
+        if no_tx && !rx_only {
+            message.push_str(
+                " that transmits, although RadioFoundry does not transmit on it (transmit: false)",
+            );
+        }
+        let d = self
+            .at(Code::UnsupportedFeature, who, message)
+            .column("radioFoundry.mode")
+            .help("Before converting to another format, delete this channel or set it to receive only, and check its frequencies and contact.");
+        self.diags.push(d);
     }
 
     /// A channel's `squelch`; an unreadable value becomes the radio's default.

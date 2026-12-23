@@ -119,7 +119,7 @@ Support for different formats is managed by different drivers specific to radio 
 | [chirp_generic](docs/radios/chirp_generic.md) | see [CHIRP](https://chirpmyradio.com/projects/chirp/wiki/Home#Supported-Radio-Models) | 🟨 | currently untested<br>should work with any FM radios supported by CHIRP |
 | [opengd77_rt3s](docs/radios/opengd77_rt3s.md) | Retevis RT3S w/ [OpenGD77](https://www.opengd77.com/) | 🟩 | tested with RT3S on OpenGD77 20240908..<br>may work on other radios supported by OpenGD77 but needs additional testing |
 | [qdmr](docs/radios/qdmr.md) | many radios supported by [qdmr](https://dm3mat.darc.de/qdmr/) (Radioddity, TYT, Retevis, Anytone, Baofeng, BTECH, ...); list at [qdmr](https://dm3mat.darc.de/qdmr/#dev) | 🟨 | currently untested with qdmr or dmrconf<br>FM, DMR and AM channels only |
-| [radiofoundry](docs/radios/radiofoundry.md) | [RadioFoundry](https://radiofoundry.org/radios/index.html) radios marked Supported (e.g. TYT MD-380/MD-UV380/MD-9600, Retevis RT3S/RT90/RT10, Baofeng DM-32UV/DM-1701/DM-1801 Pro) | 🟨 | currently untested with the real RadioFoundry Codeplug Editor<br>FM and DMR channels only |
+| [radiofoundry](docs/radios/radiofoundry.md) | [RadioFoundry](https://radiofoundry.org/radios/index.html) radios marked Supported (e.g. TYT MD-380/MD-UV380/MD-9600, Retevis RT3S/RT90/RT10, Baofeng DM-32UV/DM-1701/DM-1801 Pro) | 🟨 | tested with the RadioFoundry Codeplug Editor (build 99a4c0ca), not yet on a radio<br>FM and DMR channels only |
 | [tyt_mduv390](docs/radios/tyt_mduv390.md) | TYT MD-UV390 | 🟧 | very limited to due CPS limitations<br>may be removed as [qdmr](docs/radios/qdmr.md) covers it |
 
 
