@@ -13,7 +13,8 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 | Alinco DJ-MD5T/TGP (port legacy `alinco_djmd5t`) | Alinco DJ-MD5T, DJ-MD5TGP | P3 | Deprioritized 2026-12-11. Legacy driver + fixtures; reuse the Anytone family module. |
 | TYT MD-UV390 (port legacy `tyt_mduv390`) | TYT MD-UV390 | P3 | Deprioritized; qdmr/RadioFoundry cover this radio better. |
 | Alinco | DJ-500, DR-MD500 | P3 | Branches `radios/alinco_dj-500`, `radios/alinco_drmd500`; likely the Anytone/Alinco family module. |
-| Anytone family | D578UV, D168UV, other x78 variants | P2 | Check how far the `anytone_x78` dialect stretches; needs exports. Branch `radios/anytone_d878uv`. |
+| Anytone family | D578UV, D168UV, other x78 variants | P2 | Check how far the `anytone_x78` dialect stretches; needs exports. Branch `radios/anytone_d878uv`. The `.rdt` drivers cover one revision each (see below). |
+| Alinco DJ-MD5 `.rdt` | DJ-MD5T/TGP | P3 | Revision V1243 samples in `fixtures/alinco_dj-md5t/`; probably the Anytone `.rdt` layout with another tail; not examined. |
 | Yaesu | FT-3D | P3 | Branch `radios/yaesu_ft3d`. |
 | OpenRTX | radios supported by OpenRTX | P3 | Recommended for the MD-UV390 in its docs page. |
 
@@ -27,7 +28,8 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 * **opengd77_rt3s**: TS override on contacts, talker alias columns, APRS, location, VOX/beep/eco columns (P2); verify on other OpenGD77 radios (P3).
 * **chirp_generic**: test against real CHIRP imports; the less common tone/cross modes (P2).
 * **anytone_x78**: verify on the CPS that a partial package (six modeled files plus `.LST`) imports, whether the `.LST` is needed, Turbo = 7 W, the 220-225 MHz and 480 MHz range limits, and the list sizes (P1). D578UV: its real wattage per power level, then a dialect with its own levels; until then output for the 578 layout warns that power is chosen from D878UV wattages (P2).
-* **Shared driver helpers**: name fitting, group planning, and report helpers are duplicated in `opengd77.rs`, `anytone/write.rs`, and `chirp.rs`; move them to a shared module once the three drivers settle (P2).
+* **anytone `.rdt`** (P1): open a converted and a round-tripped file of each model in its CPS; more revisions (each CPS release changes the layout; a sample per release is needed); what section A (8-byte records, 18 in the RMHAM samples), section G and the analog address book records hold; whether the CPS accepts section A empty; power wattages for the D578UV, D868UV, D168UV. Model the scan list timing and zone A/B channels once the model has them.
+* **Shared driver helpers**: name fitting, group planning, and report helpers are duplicated in `opengd77.rs`, `anytone/write.rs`, `anytone/rdt/write.rs`, and `chirp.rs`; move them to a shared module once the three drivers settle (P2).
 * **Shared CSV helpers (opengd77 and ailunce_hd1)**: `directory_of`, `join_path`, `shorten`, `list_some`, `make_unique`, `fit_names`, the row reader's `soft`/`skip`, `load_table`/`load_optional` and `extra` are near-duplicated in `opengd77.rs` and `ailunce_hd1.rs`. `ailunce_hd1.rs` also has its own `report_unknown_columns`, which differs from `csv_util`'s (its message says values are ignored). Move them into `csv_util` or a shared module (P2).
 * **wasm size**: 624 KB gzipped after Phase 7 (588 KB after Phase 6, 521 KB after Phase 5, 470 KB before); re-measure after the Phase 8 drivers (qdmr YAML parser, three new drivers) and profile (`twiggy`) (P2).
 * **Model**: improved scan list support (priority channels, per-channel scan list vs. skip flags across CPSs) (P1); DMR ID per channel and multiple radio IDs (P2); analog features (DTMF, 2-tone, 5-tone), APRS settings, roaming (P3).

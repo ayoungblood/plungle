@@ -813,7 +813,7 @@ fn report_unused_files(
         let same_dir = directory_of(&file.path) == dir;
         let message = if lower.ends_with(".rdt") || lower.ends_with(".dcf") {
             Some(format!(
-                "{} is a binary Anytone codeplug, which plungle cannot read; only the CSV export is used",
+                "{} is an Anytone CPS codeplug file, which this driver does not read; only the CSV export is used (the anytone_*_rdt formats read .rdt files)",
                 file.path
             ))
         } else if lower.ends_with(".csv") && !same_dir {

@@ -20,6 +20,7 @@
 //!   OptionalSetting, ...) are kept verbatim in the codeplug's extras under their file name.
 //! * [`vocab`] has the value spellings (power names, channel types, TX permit, tones).
 
+pub mod rdt;
 mod read;
 mod vocab;
 mod write;

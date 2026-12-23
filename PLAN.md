@@ -274,6 +274,7 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. The core has a **ty
 
    Exit: a selection JSON written by hand selects the expected items in the CLI and the editor; two fixtures merge in the web page with per-item conflict choices and undo; all checks pass.
 8. **More drivers** (done 2026-12-13: all three drivers, `qdmr` (covers many radios), `radiofoundry` (the qdmr YAML driver; a dedicated driver waits for RadioFoundry's native format) and `ailunce_hd1` (ported from legacy). Each has docs, fixtures, and tests. None is verified against its program or on a radio; see the driver docs and BACKLOG.md).
+8a. **Anytone `.rdt` drivers** (done 2026-12-22, requirement R-DRV-08 added; outside the original plan): five drivers, one per model and file revision with a sample in `fixtures/` (`drivers/anytone/rdt/`, spec in `docs/radios/anytone_rdt.md`). Every sample round-trips byte for byte; the D878UV and D578UV samples match their CSV exports. No output has been opened in a CPS.
 9. **Polish and release**: default bandplan review against FCC sources, accessibility pass, browser matrix, fuzzing the parsers, README rewrite, GitHub Pages deployment, first public release of the web page and CLI binaries. `legacy/` stays (excluded from the workspace) until the deprioritized drivers are ported or dropped.
 
 ## Risks
@@ -336,6 +337,14 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. The core has a **ty
 * Name patterns use wildcards (`*`, `?`), not regular expressions (no `regex` dependency, simpler for users); find and replace is plain text.
 * Merge conflicts are by kind and name; identical items merge silently; resolutions are keep existing (default), keep both, replace, or combine (lists only).
 * The CLI gets `--select <file.json>` as the replacement for the legacy `--filter`.
+
+## Decisions (2026-12-22, Anytone `.rdt`)
+
+* Scope widened (REQUIREMENTS §1, R-DRV-08): plungle reads and writes the Anytone CPS's own `.rdt` files, but only file revisions verified against samples. Radio memory images stay out of scope.
+* Read and write, all four models (D878UV and UVII, D578UV, D868UV, D168UV): one driver per (model, revision), so the format list says exactly what is supported and another revision fails with an explanation rather than a guess.
+* Unmodeled bytes are kept: opaque sections and channel records as hex extras, so a same-driver round trip is exact. Output from another format is written into the driver's sample file (`include_bytes!` of the fixture), with section A emptied and a `C0007` note that settings come from the sample.
+* Section boundaries are found by trying each start in the settings block with strict checks (the block has variable-length texts); the earliest start that reads wins.
+* No new diagnostic codes; the `.rdt` drivers reuse the CSV driver's rules (power, tones, TX permit, contact fallback) but not its code (its helpers are private to `write.rs`; see BACKLOG.md shared driver helpers).
 
 ## Open Questions
 

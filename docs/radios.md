@@ -5,6 +5,7 @@ For an overview of current support, see the [README](../README.md). For model-sp
 * [ailunce_hd1](radios/ailunce_hd1.md)
 * [alinco_djmd5t](radios/alinco_djmd5t.md)
 * [anytone_x78](radios/anytone_x78.md)
+* [anytone_rdt](radios/anytone_rdt.md) (`anytone_d878uv_rdt`, `anytone_d878uvii_rdt`, `anytone_d578uv_rdt`, `anytone_d868uv_rdt`, `anytone_d168uv_rdt`)
 * [chirp_generic](radios/chirp_generic.md)
 * [opengd77_rt3s](radios/opengd77_rt3s.md)
 * [radiofoundry](radios/radiofoundry.md)

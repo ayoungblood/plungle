@@ -114,16 +114,24 @@ pub trait Driver: Sync {
     ) -> Result<FileSet, Fatal>;
 }
 
+/// Every driver, in display order. (A `static`, because the `.rdt` drivers are statics.)
+static ALL: [&dyn Driver; 11] = [
+    &opengd77::OpenGd77,
+    &anytone::AnytoneX78,
+    &anytone::rdt::D878UV,
+    &anytone::rdt::D878UVII,
+    &anytone::rdt::D578UV,
+    &anytone::rdt::D868UV,
+    &anytone::rdt::D168UV,
+    &chirp::Chirp,
+    &qdmr::RadioFoundry,
+    &qdmr::Qdmr,
+    &ailunce_hd1::AilunceHd1,
+];
+
 /// Every driver, in display order.
 pub fn all() -> &'static [&'static dyn Driver] {
-    &[
-        &opengd77::OpenGd77,
-        &anytone::AnytoneX78,
-        &chirp::Chirp,
-        &qdmr::RadioFoundry,
-        &qdmr::Qdmr,
-        &ailunce_hd1::AilunceHd1,
-    ]
+    &ALL
 }
 
 /// Looks a driver up by id.

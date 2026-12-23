@@ -56,7 +56,7 @@ The fixtures' exports have 24-26 files. plungle reads the files below; every oth
 | `*.LST` | | index: count, then `index,"file name"` per file | name kept; regenerated |
 | all other `*.CSV` | | see above | kept verbatim |
 
-The package folder is the one holding `Channel.CSV`; files elsewhere are reported as unused (`F0003`, info), and so are `.rdt`/`.dcf` binary codeplugs (plungle cannot read them). Missing files: `Channel.CSV` is fatal (`F0002`); `TalkGroups` and `Zone` are warnings; the rest are information.
+The package folder is the one holding `Channel.CSV`; files elsewhere are reported as unused (`F0003`, info), and so are `.rdt`/`.dcf` CPS codeplug files (`.rdt` files are read by the [anytone_rdt](anytone_rdt.md) drivers, not this one). Missing files: `Channel.CSV` is fatal (`F0002`); `TalkGroups` and `Zone` are warnings; the rest are information.
 
 The `.LST` file (fixture: `basic.LST`) is the CPS's index of the export: the number of files on the first line, then one line per file, `0,"Channel.CSV"`. plungle writes one listing exactly the files it wrote, in the CPS's order (878 and 578 order agree: Channel, RadioIDList, Zone, ScanList, AnalogAddressBook, TalkGroups, PrefabricatedSMS, FM, ReceiveGroupCallList, 5ToneEncode, 2ToneEncode, DTMFEncode, HotKey_*, DigitalContactList, AutoRepeaterOffsetFrequencys, RoamingChannel, RoamingZone, APRS, AMAir, GPSRoaming, OptionalSetting, AlertTone, AESEncryptionCode, ARC4EncryptionCode). Its name is kept when read, else `plungle.LST`. Whether the CPS needs the `.LST` to import is `??`.
 
