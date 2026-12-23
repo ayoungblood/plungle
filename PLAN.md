@@ -275,6 +275,13 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. The core has a **ty
    Exit: a selection JSON written by hand selects the expected items in the CLI and the editor; two fixtures merge in the web page with per-item conflict choices and undo; all checks pass.
 8. **More drivers** (done 2026-12-13: all three drivers, `qdmr` (covers many radios), `radiofoundry` (the qdmr YAML driver; a dedicated driver waits for RadioFoundry's native format) and `ailunce_hd1` (ported from legacy). Each has docs, fixtures, and tests. None is verified against its program or on a radio; see the driver docs and BACKLOG.md).
 8a. **Anytone `.rdt` drivers** (done 2026-12-22, requirement R-DRV-08 added; outside the original plan): five drivers, one per model and file revision with a sample in `fixtures/` (`drivers/anytone/rdt/`, spec in `docs/radios/anytone_rdt.md`). Every sample round-trips byte for byte; the D878UV and D578UV samples match their CSV exports. No output has been opened in a CPS.
+8b. **MOTOTRBO CPS 16 driver** (`mototrbo_cps16`, requirement R-DRV-09; outside the original plan; started 2026-12-23). Reads the XML inside MOTOTRBO CPS 16 `.ctb` files, decrypted beforehand by third-party tools that stay outside this repository (george-hopkins/codeplug-prepare extracts the key from the CPS, george-hopkins/codeplug decrypts and rebuilds; both MIT). XPR 7550/7550e first, then other radios CPS 16 programs. Spec and evidence: `docs/radios/mototrbo_cps16.md`. Steps:
+   1. Read (done 2026-12-23): fixture `fixtures/motorola_xpr7550/basic.ctb` and its decrypted XML copied from branch `radios/motorola_xpr7550`; conventional FM and DMR channels, contacts, RX group lists, scan lists, zones (not the Channel Pool), radio ID; encrypted `.ctb` input refused with an explanation; tests `crates/plungle-core/tests/mototrbo.rs`.
+   2. Fixtures for what the first one lacks, made in CPS 16 by the maintainer and decrypted (one change at a time from a known codeplug): analog "Correct PL" admit, a channel with a scan list, contact ring/alert, a channel in two zones, full-length names, a 160-channel zone, a VHF radio, a Capacity Plus channel. Also check whether the decrypt tool writes CRLF.
+   3. Keep data for writing (done 2026-12-23): the document without the converted records as a codeplug extra, and per item the fields that differ from the record plungle would write (a default record of its kind and type from the fixture, with the item's values), plus the field order when it differs. The fixture round-trips byte for byte (R-DRV-04).
+   4. Write (done 2026-12-23): into the kept document, or into the fixture (built in) with a `C0007` note when there is none. The converted records are rebuilt (identifiers reused or allocated, references, `Applicable` flags and derived values as in the fixture) and spliced into the original text; everything else is unchanged except references elsewhere to records that are gone (One Touch Call buttons). Frequency ranges from the codeplug's band fields (`RS_BANDMINFREQ`); power from the XPR 7000e table. Output `codeplug.ctb.xml` for `codeplug build`. Tests: round trip, edits, conversion of the RMHAM Anytone codeplug, damaged extras, unverified versions.
+   5. Maintainer verification: rebuild a plungle-written file with `codeplug build`, open it in CPS 16, write it to the XPR 7550, read it back; record the result in CONTINUITY.md.
+   6. Other MOTOTRBO radios (XPR 3000e, SL 7550e, XPR 5550e, ...): one fixture each, a per-model table of limits and power levels.
 9. **Polish and release**: default bandplan review against FCC sources, accessibility pass, browser matrix, fuzzing the parsers, README rewrite, GitHub Pages deployment, first public release of the web page and CLI binaries. `legacy/` stays (excluded from the workspace) until the deprioritized drivers are ported or dropped.
 
 ## Risks
@@ -346,6 +353,17 @@ The legacy text filter syntax (`c:3-7;mode=DMR`) is dropped. The core has a **ty
 * Section boundaries are found by trying each start in the settings block with strict checks (the block has variable-length texts); the earliest start that reads wins.
 * No new diagnostic codes; the `.rdt` drivers reuse the CSV driver's rules (power, tones, TX permit, contact fallback) but not its code (its helpers are private to `write.rs`; see BACKLOG.md shared driver helpers).
 
+## Decisions (2026-12-23, MOTOTRBO)
+
+* The BACKLOG entry said CPS 2.0; the fixture is a CPS 16 file (`<ARCHIVE TYPE="GEMSTONE">`, codeplug version 14.00.13). CPS 2.0 writes `.ctb2`/`.xctb`, a different format; it stays in BACKLOG.md. Driver id `mototrbo_cps16`.
+* plungle reads the decrypted XML only. Key extraction, decryption and encryption stay in separate repositories (today george-hopkins' tools; a reimplementation later, also outside this repository). The encrypted `.ctb` fixture is kept so those tools can be checked against it.
+* XML is read with `roxmltree` (read-only DOM, positions for line numbers, DTDs refused, node limit). Writing will splice text into the original document instead of re-serializing it.
+* Codeplug versions other than 14.00.13 are read with a warning (P0008), unlike `.rdt` revisions which are refused: the XML names every value. Writing refuses unverified versions.
+* CPS 16 build 828 is the CPS version (maintainer, 2026-12-23; the first request said 328).
+* Output from another format is written into the fixture as a template (maintainer, 2026-12-23), like the `.rdt` drivers, with a `C0007` note that the radio settings, band and serial number come from the sample.
+* Kept data: the document (about half the size of the file) as a codeplug extra, and per item only what differs, each field as the CPS wrote it (`ListID="*"`), so the extras stay readable in the JSON. Element order is kept only where it differs (2 of 17 channels in the fixture).
+* Values: High/Low power are read as the XPR 7000e wattages for the band; "Color Code Free" (`MTCHCLRCD`) is `DifferentColorCode`; an unknown admit value reads as channel free; squelch `TIGHT` stays in the kept fields; the Channel Pool is not a zone. References use the `TYPE`/`ID` elements (or `TypeID` and the text where those are missing), never the stale `Alias` attribute. No new diagnostic codes.
+
 ## Open Questions
 
-* None currently.
+* None at the moment.

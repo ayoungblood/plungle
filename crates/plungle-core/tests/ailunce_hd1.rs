@@ -279,7 +279,7 @@ fn driver_is_registered_with_limits() {
         info.files,
         ["Channels.csv", "Contacts.csv", "PriorityContacts.csv"]
     );
-    assert_eq!(drivers::all().last().unwrap().info().id, "ailunce_hd1");
+    assert!(drivers::all().iter().any(|d| d.info().id == "ailunce_hd1"));
 }
 
 #[test]

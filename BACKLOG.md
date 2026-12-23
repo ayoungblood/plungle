@@ -8,7 +8,8 @@ Rough priority: **P1** next after the current plan, **P2** wanted, **P3** possib
 
 | Driver / CPS | Radios | Priority | Notes |
 |---|---|---|---|
-| Motorola MotoTRBO CPS 2.0 | XPR7550 / XPR7550e first, then other MotoTRBO radios (XPR6550, ...) | P1 | Branch `radios/motorola_xpr7550` (WIP, 2025-06): `.ctb` codeplug decoded to XML, partial parse of channels and talkgroups, write stubbed; fixture `basic.ctb` + decoded XML and helper scripts to explode/sort the XML. |
+| Motorola MOTOTRBO CPS 2.0 (`.ctb2`, `.xctb`) | MOTOTRBO radios on firmware R2.10 and later | P2 | CPS 16 `.ctb` files are PLAN.md Phase 8b (`mototrbo_cps16`). CPS 2.0 files are a different, newer format; the george-hopkins tools don't read them (codeplug issue #8). CPS 2.0 can also copy/paste channels and zones as clipboard XML (`<config><category name="Zone">`, see yl3im/motobm) and import contacts as CSV, an unencrypted route. |
+| MOTOTRBO `.ctb` decryption (separate repository) | | P2 | Reimplement george-hopkins/codeplug-prepare (key from the CPS) and codeplug (decrypt, rebuild, sign) outside this repository, e.g. as a Rust tool; plungle must not include it (R-DRV-09). |
 | CPEditor (MM7DBT) | Kydera CDR-300UV, Retevis RT73, Radioddity DB25-D, DB40-D, GD-8 | P1 | Branches `radios/cpeditor_radioddity`, `radios/radioddity_db25d`. |
 | Alinco DJ-MD5T/TGP (port legacy `alinco_djmd5t`) | Alinco DJ-MD5T, DJ-MD5TGP | P3 | Deprioritized 2026-12-11. Legacy driver + fixtures; reuse the Anytone family module. |
 | TYT MD-UV390 (port legacy `tyt_mduv390`) | TYT MD-UV390 | P3 | Deprioritized; qdmr/RadioFoundry cover this radio better. |

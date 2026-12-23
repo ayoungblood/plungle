@@ -6,7 +6,7 @@ This repository shall contain the source code, test fixtures (`fixtures/`), and 
 
 ## 1. Scope
 
-* plungle shall work only with the files a CPS (or CHIRP, OpenGD77 CPS, etc.) exports and imports, and with a CPS's own codeplug save files where their layout has been verified against real files (Anytone CPS `.rdt`, R-DRV-08). Reading or writing radio memory images and programming radios directly are out of scope.
+* plungle shall work only with the files a CPS (or CHIRP, OpenGD77 CPS, etc.) exports and imports, and with a CPS's own codeplug save files where their layout has been verified against real files (Anytone CPS `.rdt`, R-DRV-08; the XML inside MOTOTRBO CPS 16 `.ctb` files, R-DRV-09). Reading or writing radio memory images and programming radios directly are out of scope.
 * All processing shall happen on the user's device. The web page shall not send codeplug data anywhere and shall work offline once loaded.
 
 ## 2. Definitions
@@ -82,6 +82,7 @@ This repository shall contain the source code, test fixtures (`fixtures/`), and 
 * R-DRV-06: The initial drivers shall be rewritten from scratch in the core, using the legacy implementation and fixtures as reference: `opengd77_rt3s` (OpenGD77 CPS, Retevis RT3S), `anytone_x78` (Anytone AT-D878UV and similar), and `chirp_generic` (CHIRP CSV). They shall be followed by a qdmr native YAML driver (covering the radios qdmr supports and RadioFoundry's editor format), RadioFoundry support, and `ailunce_hd1` (Ailunce HD1) ported from legacy. The legacy `alinco_djmd5t` and `tyt_mduv390` drivers are deferred (BACKLOG.md). Drivers for Anytone CPS `.rdt` files follow (R-DRV-08).
 * R-DRV-07: Each driver shall be documented in `docs/radios/<id>.md`: CPS version, export and import steps, file and column reference, encoding, limitations, and limits with their source.
 * R-DRV-08: plungle shall read and write the codeplug files (`.rdt`) that the Anytone CPSs for the AT-D878UV, AT-D878UVII, AT-D578UV, AT-D868UV(E), and AT-D168UV save and open. Only file revisions whose layout has been verified against real files in `fixtures/` shall be accepted; any other revision shall be rejected with an error naming the revision and model found and those supported. Everything in the file that plungle does not model shall be preserved byte for byte from the source file (or, when the source was another format, taken from a template saved by that CPS), so a same-driver round trip reproduces the file exactly (R-DRV-04).
+* R-DRV-09: plungle shall read and write the XML codeplug document that MOTOTRBO CPS 16 stores encrypted in its `.ctb` files, for the Motorola XPR 7550/7550e first and other MOTOTRBO radios that CPS 16 programs after. Decrypting and encrypting `.ctb` files (and extracting the key from the CPS) shall stay in separate tools outside this repository; plungle shall not include, download, or run them, and shall explain the step when given an encrypted file. Only codeplug versions verified against real files shall be written; others shall be read with a warning. Writing shall keep everything plungle does not model from the radio's own codeplug, so a same-driver round trip reproduces the document (R-DRV-04); without one, plungle shall write into its built-in sample codeplug and report it.
 
 ## 10. Conversion Fidelity and Safety
 

@@ -8,6 +8,7 @@ pub mod ailunce_hd1;
 pub mod anytone;
 pub mod chirp;
 pub mod csv_util;
+pub mod mototrbo;
 pub mod opengd77;
 pub mod qdmr;
 
@@ -115,7 +116,7 @@ pub trait Driver: Sync {
 }
 
 /// Every driver, in display order. (A `static`, because the `.rdt` drivers are statics.)
-static ALL: [&dyn Driver; 11] = [
+static ALL: [&dyn Driver; 12] = [
     &opengd77::OpenGd77,
     &anytone::AnytoneX78,
     &anytone::rdt::D878UV,
@@ -127,6 +128,7 @@ static ALL: [&dyn Driver; 11] = [
     &qdmr::RadioFoundry,
     &qdmr::Qdmr,
     &ailunce_hd1::AilunceHd1,
+    &mototrbo::MototrboCps16,
 ];
 
 /// Every driver, in display order.
